@@ -207,6 +207,63 @@
 
     .privacy a:hover { color: var(--gold); }
 
+    /* ── Consent checkbox ── */
+    .consent {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin: 0 0 0.75rem;
+      padding: 0.875rem 1.125rem;
+      background: hsla(220, 40%, 10%, 0.6);
+      border: 1px solid var(--navy-border);
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 400;
+      line-height: 1.55;
+      color: var(--cream);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .consent input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .consent-box {
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      margin-top: 1px;
+      border: 1.5px solid var(--muted);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .consent-box svg { opacity: 0; transition: opacity 0.15s; }
+    .consent input:focus-visible + .consent-box { box-shadow: 0 0 0 3px var(--gold-dim); border-color: var(--gold); }
+    .consent.on { border-color: var(--gold); background: hsla(40, 80%, 55%, 0.08); }
+    .consent.on .consent-box { background: var(--gold); border-color: var(--gold); }
+    .consent.on .consent-box svg { opacity: 1; }
+    .consent.err { border-color: var(--error); }
+    .consent a {
+      color: var(--gold-light);
+      text-decoration: underline;
+      text-decoration-color: hsla(40, 80%, 65%, 0.4);
+    }
+    .consent a:hover { color: var(--gold); }
+    .consent-msg {
+      display: none;
+      margin: -0.25rem 0 0.75rem;
+      font-size: 0.8125rem;
+      color: hsl(0, 85%, 70%);
+    }
+    button[type="submit"].consent-off { opacity: 0.45; }
+    button[type="submit"].consent-off:hover { transform: none; }
+
     /* ── Error ── */
     .error {
       background: hsla(0, 75%, 55%, 0.12);
@@ -381,6 +438,13 @@
           <input type="text" id="country" required>
         </div>
 
+        <label class="consent" id="consentRow">
+          <input type="checkbox" id="consent">
+          <span class="consent-box" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="hsl(220, 55%, 14%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="consent-text"><span data-i18n="consentText">I have read and agree to the </span><a href="https://www.hilton.com/en/hilton-honors/terms/" target="_blank" rel="noopener" data-i18n="consentTerms">Hilton Honors Terms and Conditions</a><span data-i18n="consentAnd"> and the </span><a href="https://www.hilton.com/en/hilton-honors/privacy-policy/" target="_blank" rel="noopener" data-i18n="consentPolicy">Hilton Global Privacy Statement</a><span data-i18n="consentEnd">.</span></span>
+        </label>
+        <p class="consent-msg" id="consentMsg" role="alert" data-i18n="consentRequired">Check the box above to continue.</p>
+
         <div class="privacy">
           <span data-i18n="privacyText">By clicking Submit, I agree to the</span>
           <a href="https://www.hilton.com/en/hilton-honors/terms/" target="_blank" data-i18n="privacyTerms">Hilton Honors Program Terms and Conditions</a>,
@@ -392,7 +456,7 @@
           <span data-i18n="privacyCaliforniaEnd">Hilton's collection and use of your personal information.</span>
         </div>
 
-        <button type="submit" data-i18n="submit">Submit</button>
+        <button type="submit" class="consent-off" data-i18n="submit">Submit</button>
 
       </form>
     </div>
@@ -400,7 +464,7 @@
   </div>
 
   <footer class="site-footer">
-    &copy; 2026 YOB&AIM &middot; All rights reserved
+    Niseko・Hokkaido・2026
   </footer>
 
   <script>
@@ -449,6 +513,12 @@
         errorServer: "Server error. Please try again.",
         errorOffline: "Could not reach server. Please check your connection.",
         submitting: "Submitting…",
+        consentText: "I have read and agree to the ",
+        consentTerms: "Hilton Honors Terms and Conditions",
+        consentAnd: " and the ",
+        consentPolicy: "Hilton Global Privacy Statement",
+        consentEnd: ".",
+        consentRequired: "Check the box above to continue.",
       },
       ja: {
         title: "ヒルトン・オナーズへのご入会",
@@ -477,6 +547,12 @@
         errorServer: "サーバーエラーが発生しました。もう一度お試しください。",
         errorOffline: "サーバーに接続できません。接続を確認してください。",
         submitting: "送信中…",
+        consentText: "",
+        consentTerms: "ヒルトン・オナーズ プログラム利用規約",
+        consentAnd: "および",
+        consentPolicy: "ヒルトン グローバル プライバシーポリシー",
+        consentEnd: "を読み、同意します。",
+        consentRequired: "続行するには、上のチェックボックスにチェックを入れてください。",
       },
       ko: {
         title: "힐튼 Honors에 가입하세요",
@@ -505,6 +581,12 @@
         errorServer: "서버 오류가 발생했습니다. 다시 시도해 주세요.",
         errorOffline: "서버에 연결할 수 없습니다. 연결을 확인하세요.",
         submitting: "제출 중…",
+        consentText: "",
+        consentTerms: "힐튼 아너스 프로그램 이용약관",
+        consentAnd: " 및 ",
+        consentPolicy: "힐튼 글로벌 개인정보 처리방침",
+        consentEnd: "을 읽었으며 이에 동의합니다.",
+        consentRequired: "계속하려면 위의 확인란을 선택해 주세요.",
       },
       zh: {
         title: "加入希尔顿荣誉客会",
@@ -533,6 +615,12 @@
         errorServer: "服务器错误，请重试。",
         errorOffline: "无法连接到服务器，请检查您的网络连接。",
         submitting: "提交中…",
+        consentText: "我已阅读并同意",
+        consentTerms: "希尔顿荣誉客会计划条款与条件",
+        consentAnd: "和",
+        consentPolicy: "希尔顿全球隐私声明",
+        consentEnd: "。",
+        consentRequired: "请勾选上方的复选框以继续。",
       },
       fr: {
         title: "Rejoignez Hilton Honors",
@@ -561,6 +649,12 @@
         errorServer: "Erreur serveur. Veuillez réessayer.",
         errorOffline: "Impossible de contacter le serveur. Vérifiez votre connexion.",
         submitting: "Envoi en cours…",
+        consentText: "J'ai lu et j'accepte les ",
+        consentTerms: "Conditions du programme Hilton Honors",
+        consentAnd: " et la ",
+        consentPolicy: "Déclaration de confidentialité mondiale de Hilton",
+        consentEnd: ".",
+        consentRequired: "Cochez la case ci-dessus pour continuer.",
       },
       es: {
         title: "Únete a Hilton Honors",
@@ -589,6 +683,12 @@
         errorServer: "Error del servidor. Por favor, inténtalo de nuevo.",
         errorOffline: "No se puede conectar al servidor. Verifica tu conexión.",
         submitting: "Enviando…",
+        consentText: "He leído y acepto los ",
+        consentTerms: "Términos y condiciones del programa Hilton Honors",
+        consentAnd: " y la ",
+        consentPolicy: "Declaración de privacidad global de Hilton",
+        consentEnd: ".",
+        consentRequired: "Marca la casilla de arriba para continuar.",
       }
     };
 
@@ -601,7 +701,7 @@
       // This prevents a parent label from wiping out its nested span children.
       document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
-        if (!t[key]) return;
+        if (t[key] == null) return;
         const hasI18nChild = el.querySelector('[data-i18n]');
         if (hasI18nChild) return; // skip containers, only update leaves
         el.textContent = t[key];
@@ -652,6 +752,20 @@
       return { nameTaken, emailTaken };
     }
 
+    // ── Consent checkbox: highlight row + enable Submit look ─────────────
+    function syncConsent() {
+      const on = document.getElementById("consent").checked;
+      document.getElementById("consentRow").classList.toggle("on", on);
+      document.querySelector("button[type='submit']").classList.toggle("consent-off", !on);
+      if (on) {
+        document.getElementById("consentRow").classList.remove("err");
+        document.getElementById("consentMsg").style.display = "none";
+      }
+    }
+    document.getElementById("consent").addEventListener("change", syncConsent);
+    window.addEventListener("pageshow", syncConsent);
+    syncConsent();
+
     document.getElementById("ticketForm").addEventListener("submit", async function(e) {
       e.preventDefault();
       const t = translations[currentLang];
@@ -669,6 +783,14 @@
         errorEl.textContent = t.errorRequired;
         errorEl.style.display = "block";
         window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      // ── Consent checkbox ──────────────────────────────────────────────
+      if (!document.getElementById("consent").checked) {
+        document.getElementById("consentRow").classList.add("err");
+        document.getElementById("consentMsg").style.display = "block";
+        document.getElementById("consentRow").scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
 

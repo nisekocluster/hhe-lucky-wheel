@@ -173,6 +173,63 @@
 
     .privacy a:hover { color: var(--gold); }
 
+    /* ── Consent checkbox ── */
+    .consent {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin: 0 0 0.75rem;
+      padding: 0.875rem 1.125rem;
+      background: hsla(220, 40%, 10%, 0.6);
+      border: 1px solid var(--navy-border);
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 400;
+      line-height: 1.55;
+      color: var(--cream);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .consent input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .consent-box {
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      margin-top: 1px;
+      border: 1.5px solid var(--muted);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .consent-box svg { opacity: 0; transition: opacity 0.15s; }
+    .consent input:focus-visible + .consent-box { box-shadow: 0 0 0 3px var(--gold-dim); border-color: var(--gold); }
+    .consent.on { border-color: var(--gold); background: hsla(40, 80%, 55%, 0.08); }
+    .consent.on .consent-box { background: var(--gold); border-color: var(--gold); }
+    .consent.on .consent-box svg { opacity: 1; }
+    .consent.err { border-color: var(--error); }
+    .consent a {
+      color: var(--gold-light);
+      text-decoration: underline;
+      text-decoration-color: hsla(40, 80%, 65%, 0.4);
+    }
+    .consent a:hover { color: var(--gold); }
+    .consent-msg {
+      display: none;
+      margin: -0.25rem 0 0.75rem;
+      font-size: 0.8125rem;
+      color: hsl(0, 85%, 70%);
+    }
+    button[type="submit"].consent-off { opacity: 0.45; }
+    button[type="submit"].consent-off:hover { transform: none; }
+
     /* ── Error ── */
     .error {
       background: hsla(0, 75%, 55%, 0.12);
@@ -531,6 +588,13 @@
           <input type="text" id="country" required>
         </div>
 
+        <label class="consent" id="consentRow">
+          <input type="checkbox" id="consent">
+          <span class="consent-box" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="hsl(220, 55%, 14%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="consent-text"><span></span><a href="https://www.hilton.com/en/hilton-honors/terms/" target="_blank" rel="noopener">ヒルトン・オナーズ プログラム利用規約</a><span>および</span><a href="https://www.hilton.com/en/hilton-honors/privacy-policy/" target="_blank" rel="noopener">ヒルトン グローバル プライバシーポリシー</a><span>を読み、同意します。</span></span>
+        </label>
+        <p class="consent-msg" id="consentMsg" role="alert">続行するには、上のチェックボックスにチェックを入れてください。</p>
+
         <div class="privacy">
           送信をクリックすることで、
           <a href="https://www.hilton.com/en/hilton-honors/terms/" target="_blank" rel="noopener">ヒルトン・オナーズ プログラム利用規約</a>
@@ -542,7 +606,7 @@
           Hiltonによる個人情報の収集と利用について。
         </div>
 
-        <button type="submit">送信</button>
+        <button type="submit" class="consent-off">送信</button>
 
       </form>
     </div>
@@ -562,7 +626,7 @@
   </div>
 
   <footer class="site-footer">
-    &copy; 2026 YOB&AIM &middot; All rights reserved
+    Niseko・Hokkaido・2026
   </footer>
 
   <!-- ── Wi-Fi (mismo bloque que ticket.html) ── -->
@@ -748,6 +812,20 @@
       if (saved && saved.name) showThankYou(saved.name, saved.email);
     })();
 
+    // ── Consent checkbox: highlight row + enable Submit look ─────────────
+    function syncConsent() {
+      const on = document.getElementById("consent").checked;
+      document.getElementById("consentRow").classList.toggle("on", on);
+      document.querySelector("button[type='submit']").classList.toggle("consent-off", !on);
+      if (on) {
+        document.getElementById("consentRow").classList.remove("err");
+        document.getElementById("consentMsg").style.display = "none";
+      }
+    }
+    document.getElementById("consent").addEventListener("change", syncConsent);
+    window.addEventListener("pageshow", syncConsent);
+    syncConsent();
+
     document.getElementById("ticketForm").addEventListener("submit", async function(e) {
       e.preventDefault();
       const errorEl = document.getElementById("error");
@@ -764,6 +842,14 @@
         errorEl.textContent = t.errorRequired;
         errorEl.style.display = "block";
         window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      // ── Consent checkbox ──────────────────────────────────────────────
+      if (!document.getElementById("consent").checked) {
+        document.getElementById("consentRow").classList.add("err");
+        document.getElementById("consentMsg").style.display = "block";
+        document.getElementById("consentRow").scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
 
