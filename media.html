@@ -575,7 +575,7 @@
 
         <div class="field-group">
           <label><span>携帯電話番号</span> <span class="req">（必須）</span></label>
-          <input type="tel" id="phone" required>
+          <input type="tel" id="phone" inputmode="numeric" required>
         </div>
 
         <div class="field-group">
@@ -672,6 +672,8 @@
     // Mensajes generados desde JS (el resto del texto está en el HTML).
     const t = {
       errorRequired:  "すべての必須項目を入力してください。",
+      errorPhone: "電話番号は数字のみで正しく入力してください。",
+      errorEmail: "メールアドレスをご確認ください。@の後ろの部分が正しくありません（例：name@gmail.com）。",
       errorUsedName:  "この氏名はすでに登録済みです。",
       errorUsedEmail: "このメールアドレスはすでに登録済みです。",
       errorUsed:      "この氏名とメールアドレスはすでに登録済みです。",
@@ -722,6 +724,30 @@
     enforceLatin(document.getElementById("firstName"));
     enforceLatin(document.getElementById("lastName"));
     enforceLatin(document.getElementById("country"));
+
+    // ── Phone: numbers only ───────────────────────────────────────────
+    // Symbols are removed as they are typed or auto-filled (+81 90-… → 8190…)
+    document.getElementById("phone").addEventListener("input", function () {
+      const digits = this.value.normalize("NFKC").replace(/[^0-9]/g, "").slice(0, 17);
+      if (digits !== this.value) this.value = digits;
+    });
+    const validPhone = v => /^[0-9]{7,17}$/.test(v);
+
+    // ── Email: real-looking domain after the @ ────────────────────────
+    // Keep these lists equal to the ones in server.py, which checks again.
+    const FAKE_TLDS  = ["con", "cmo", "comm", "coom", "ccom", "vom", "xom", "cim", "cpm", "ocm", "copm", "nett", "nte", "ogr", "jpp"];
+    const ONE_DOMAIN = { gmail: "gmail.com", icloud: "icloud.com", naver: "naver.com", qq: "qq.com",
+                         docomo: "docomo.ne.jp", ezweb: "ezweb.ne.jp" };
+    const TYPO_NAMES = ["gmial", "gamil", "gmai", "gmal", "gnail", "gmaill", "gmil", "hotmial", "hotmai", "hotmal",
+                        "homail", "yahooo", "yaho", "yhoo", "iclod", "icoud", "outlok", "outloook"];
+    function validEmail(v) {
+      const m = v.match(/^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24})$/);
+      if (!m) return false;
+      const host = m[1], parts = host.split("."), name = parts[0], tld = parts[parts.length - 1];
+      if (FAKE_TLDS.includes(tld) || TYPO_NAMES.includes(name)) return false;
+      if (Object.hasOwn(ONE_DOMAIN, name)) return host === ONE_DOMAIN[name];
+      return !/^(yahoo|hotmail|outlook|live|msn)\.(co|cm|om|ne)$/.test(host);
+    }
 
     // ── localStorage helpers ───────────────────────────────────────────
     // NOTE: MISMA clave que index.html a propósito. Los dos formularios
@@ -842,6 +868,13 @@
         return;
       }
 
+      if (!validPhone(phone) || !validEmail(correo)) {
+        errorEl.textContent = validPhone(phone) ? t.errorEmail : t.errorPhone;
+        errorEl.style.display = "block";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
       // ── Consent checkbox ──────────────────────────────────────────────
       if (!document.getElementById("consent").checked) {
         document.getElementById("consentRow").classList.add("err");
@@ -890,6 +923,8 @@
                       : (data.field === "name")  ? t.errorUsedName
                       : t.errorUsed;
             errorEl.textContent = msg;
+          } else if (data.error === "invalid_field") {
+            errorEl.textContent = data.field === "phone" ? t.errorPhone : t.errorEmail;
           } else {
             errorEl.textContent = t.errorServer;
           }

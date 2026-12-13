@@ -197,7 +197,7 @@
     }
 
     /* ── Dashboard ── */
-    #dashboard { display: none; max-width: 1100px; margin: 0 auto; }
+    #dashboard { display: none; max-width: 1360px; margin: 0 auto; }
 
     .top-bar {
       display: flex;
@@ -606,6 +606,18 @@
       border: 1px solid hsla(6, 72%, 50%, 0.4);
       letter-spacing: 0.06em;
     }
+
+    #records-panel td, #records-panel th { padding-left: 0.6rem; padding-right: 0.6rem; }
+    .cell-email { max-width: 13rem; overflow: hidden; text-overflow: ellipsis; }
+    .draw-line { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+    .draw-line + .draw-line { margin-top: 0.4rem; }
+    .draw-code { letter-spacing: 0.04em; }
+    .draw-code.is-used b { font-weight: 500; color: var(--muted); text-decoration: line-through; }
+    .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; margin-top: 1.25rem; }
+    .pager[hidden] { display: none; }
+    .pager-info { color: var(--muted); font-size: 0.85rem; }
+    .pager .filter-btn:disabled { opacity: 0.35; pointer-events: none; }
+    .filter-draw:not(.active):not(:focus) { border-color: var(--navy-border); color: var(--muted); }
 
     .empty-state {
       text-align: center;
@@ -1330,7 +1342,7 @@
     /* ── Dashboard footer ── */
     .dashboard-footer {
       display: none;
-      max-width: 1100px;
+      max-width: 1360px;
       margin: 3rem auto 0;
       padding: 1.5rem 0 0;
       border-top: 1px solid hsla(40, 30%, 60%, 0.08);
@@ -1636,9 +1648,23 @@
     <div class="controls">
       <input class="search-box" type="text" id="search-input"
         placeholder="Search by name, email…" oninput="renderTable()">
-      <button class="filter-btn active" id="filter-all"     onclick="setFilter('all')">All</button>
-      <button class="filter-btn"        id="filter-used"    onclick="setFilter('used')">Used</button>
-      <button class="filter-btn"        id="filter-pending" onclick="setFilter('pending')">Pending</button>
+      <select class="filter-sort filter-draw" data-filter="form" aria-label="Form" onchange="setDrawFilter(this)">
+        <option value="all">All forms</option>
+        <option value="web">Normal</option>
+        <option value="media">Media</option>
+        <option value="beer">&#127866; Beer</option>
+      </select>
+      <select class="filter-sort filter-draw" data-filter="ticket" aria-label="Drink ticket" onchange="setDrawFilter(this)">
+        <option value="all">All tickets</option>
+        <option value="used">Ticket used</option>
+        <option value="pending">Ticket pending</option>
+      </select>
+      <select class="filter-sort filter-draw" data-filter="draw" aria-label="Lucky draw" onchange="setDrawFilter(this)">
+        <option value="all">All lucky draws</option>
+        <option value="played">No prize</option>
+        <option value="unused">Prize not used</option>
+        <option value="used">Prize used</option>
+      </select>
       <div class="date-filter-wrap">
         <input class="filter-date" id="filter-date" type="date" oninput="renderTable()"
           onfocus="this.closest('.date-filter-wrap').classList.add('focused')"
@@ -1682,13 +1708,23 @@
             <th onclick="sortBy('country')">Country</th>
             <th onclick="sortBy('lang')">Lang</th>
             <th onclick="sortBy('ticket_used')">Ticket</th>
-            <th onclick="sortBy('draw_won')">Lucky draw</th>
+            <th onclick="sortBy('prize_won')">Lucky draw</th>
             <th onclick="sortBy('created_at')">Registered at (JST)</th>
           </tr>
         </thead>
         <tbody id="table-body"></tbody>
       </table>
     </div>
+      <div class="pager" id="pager-records" hidden>
+        <button type="button" class="filter-btn pager-prev">&#8249; Previous</button>
+        <span class="pager-info"></span>
+        <button type="button" class="filter-btn pager-next">Next &#8250;</button>
+        <select class="filter-sort filter-draw pager-size" aria-label="Records per page">
+          <option value="25">25 per page</option>
+          <option value="50">50 per page</option>
+          <option value="100">100 per page</option>
+        </select>
+      </div>
     </div>
   </div>
 
@@ -1729,6 +1765,16 @@
         <tbody id="trash-body"></tbody>
       </table>
     </div>
+      <div class="pager" id="pager-trash" hidden>
+        <button type="button" class="filter-btn pager-prev">&#8249; Previous</button>
+        <span class="pager-info"></span>
+        <button type="button" class="filter-btn pager-next">Next &#8250;</button>
+        <select class="filter-sort filter-draw pager-size" aria-label="Records per page">
+          <option value="25">25 per page</option>
+          <option value="50">50 per page</option>
+          <option value="100">100 per page</option>
+        </select>
+      </div>
   </div>
 </div>
 
@@ -1780,7 +1826,6 @@
 
     let allData      = [];
     let trashData    = [];
-    let activeFilter = "all";
     let sortKey      = "created_at";
     let sortAsc      = false;
     let username     = "";
@@ -1865,6 +1910,40 @@
       loadWifiPassword();
     }
 
+    // ── Live updates ──────────────────────────────────────────────
+    // Every 5 seconds ask the server only "did anything change?", and load
+    // the lists again only when it did. Stops while the tab is hidden.
+    const LIVE_MS   = 5000;
+    let liveVersion = null;
+    let liveBusy    = false;
+
+    async function refreshIfChanged() {
+      if (liveBusy || !username || document.hidden) return;
+      liveBusy = true;
+      const user = username;
+      const get  = path => fetch(`${API_URL}${path}`, { headers: authHeaders(), cache: "no-store" });
+      try {
+        const res = await get("/admin/version");
+        if (!res.ok) return;
+        const { version } = await res.json();
+        if (version === liveVersion) return;
+        const [active, trash] = await Promise.all([get("/admin/registrations"), get("/admin/trash")]);
+        if (!active.ok || !trash.ok) return;
+        const [activeRows, trashRows] = [await active.json(), await trash.json()];
+        if (username !== user) return;   // signed out meanwhile
+        allData     = activeRows;
+        trashData   = trashRows;
+        liveVersion = version;
+        updateStats();
+        renderTable();
+        renderTrash();
+        updateTrashBtn();
+      } catch { /* no connection: try again next time */ }
+      finally { liveBusy = false; }
+    }
+    setInterval(refreshIfChanged, LIVE_MS);
+    document.addEventListener("visibilitychange", refreshIfChanged);
+
     // ── WiFi password settings ────────────────────────────────────
     async function loadWifiPassword() {
       try {
@@ -1923,6 +2002,7 @@
       password  = "";
       allData   = [];
       trashData = [];
+      liveVersion = null;
       selectedRecords.clear();
       selectedTrash.clear();
       document.getElementById("session-overlay").classList.remove("active");
@@ -2037,9 +2117,12 @@
       }
     });
 
-    // Registros que vienen de media.html: no llevan drink ticket.
+    // Registros que vienen de media.html o spin.html: no llevan drink ticket.
     function isNoTicket(r) {
-      return r.source === "media";
+      return r.source === "media" || r.source === "beer";
+    }
+    function sourceLabel(s) {
+      return s === "media" ? "Media" : s === "beer" ? "Beer draw" : "Normal";
     }
 
     // ── Stats ──────────────────────────────────────────────────────
@@ -2053,12 +2136,19 @@
     }
 
     // ── Filter ─────────────────────────────────────────────────────
-    function setFilter(f) {
-      activeFilter = f;
-      ["all", "used", "pending"].forEach(id => {
-        document.getElementById("filter-" + id).classList.toggle("active", id === f);
-      });
+    // Dropdowns: which form, drink ticket, and how the lucky draw went
+    const drawFilters = { form: "all", ticket: "all", draw: "all" };
+    function setDrawFilter(select) {
+      drawFilters[select.dataset.filter] = select.value;
+      select.classList.toggle("active", select.value !== "all");
       renderTable();
+    }
+
+    // "" (has not played) | "played" (no prize) | "unused" | "used"
+    function drawStates(r) {
+      const state = (played, won, usedAt) => !played ? "" : !won ? "played" : usedAt ? "used" : "unused";
+      return [state(r.draw_played, r.draw_won, r.draw_used_at),
+              state(r.beer_played, r.beer_won, r.beer_used_at)];
     }
 
     const SORT_OPTIONS = {
@@ -2101,6 +2191,58 @@
       renderTable();
     }
 
+    // Guest data is always shown as plain text, never run as part of the page
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    }
+
+    // ── Lucky draw cell + "prize used" switch ──────────────────────
+    function drawCell(icon, played, won, code, usedAt) {
+      if (!played) return "";
+      if (!won) return `<div class="draw-line"><span class="badge badge-noticket">${icon} Played</span></div>`;
+      const badge = usedAt
+        ? `<span class="badge badge-used" title="${toJSTDateTimeString(usedAt)}">&#10003; Used</span>`
+        : `<span class="badge badge-pending">Not used</span>`;
+      return `<div class="draw-line"><span class="draw-code${usedAt ? " is-used" : ""}">${icon} <b>${code}</b></span>${badge}</div>`;
+    }
+
+    // ── Pages ──────────────────────────────────────────────────────
+    // Returns only the rows of the current page. Goes back to page 1 when
+    // the search, a filter or the order changes (that is the "key").
+    const pages = { records: { page: 1, key: "" }, trash: { page: 1, key: "" } };
+    let pageSize = 25;
+
+    function pageRows(scope, rows, key) {
+      const p = pages[scope];
+      if (p.key !== key) { p.key = key; p.page = 1; }
+      const last = Math.max(1, Math.ceil(rows.length / pageSize));
+      p.page = Math.min(p.page, last);
+      const from = (p.page - 1) * pageSize;
+      const el = document.getElementById("pager-" + scope);
+      el.hidden = rows.length <= 25;
+      el.querySelector(".pager-info").textContent = `Page ${p.page} of ${last}`;
+      el.querySelector(".pager-prev").disabled = p.page === 1;
+      el.querySelector(".pager-next").disabled = p.page === last;
+      el.querySelector(".pager-size").value = pageSize;
+      return rows.slice(from, from + pageSize);
+    }
+
+    document.querySelectorAll(".pager").forEach(el => {
+      const scope = el.id.replace("pager-", "");
+      const show  = () => {
+        renderTable();
+        renderTrash();
+        document.querySelector(".tabs").scrollIntoView({ block: "start" });
+      };
+      el.querySelector(".pager-prev").addEventListener("click", () => { pages[scope].page--; show(); });
+      el.querySelector(".pager-next").addEventListener("click", () => { pages[scope].page++; show(); });
+      el.querySelector(".pager-size").addEventListener("change", e => {
+        pageSize = Number(e.target.value);
+        pages[scope].page = 1;
+        show();
+      });
+    });
+
     // ── Render table ───────────────────────────────────────────────
     function renderTable() {
       const query = document.getElementById("search-input").value.toLowerCase();
@@ -2114,8 +2256,10 @@
       document.getElementById("filter-date-clear").classList.toggle("visible", !!dateVal);
 
       let rows = allData.filter(r => {
-        if (activeFilter === "used"    && (isNoTicket(r) || !r.ticket_used)) return false;
-        if (activeFilter === "pending" && (isNoTicket(r) ||  r.ticket_used)) return false;
+        if (drawFilters.ticket === "used"    && (isNoTicket(r) || !r.ticket_used)) return false;
+        if (drawFilters.ticket === "pending" && (isNoTicket(r) ||  r.ticket_used)) return false;
+        if (drawFilters.form !== "all" && (isNoTicket(r) ? r.source : "web") !== drawFilters.form) return false;
+        if (drawFilters.draw !== "all" && !drawStates(r).includes(drawFilters.draw)) return false;
         if (dateVal) {
           if (!r.created_at) return false;
           if (toJSTDateString(r.created_at) !== dateVal) return false;
@@ -2131,6 +2275,10 @@
       rows.sort((a, b) => {
         let va = a[sortKey] ?? "";
         let vb = b[sortKey] ?? "";
+        if (sortKey === "prize_won") {
+          va = Number(!!(a.draw_won || a.beer_won));
+          vb = Number(!!(b.draw_won || b.beer_won));
+        }
         // Dates arrive as "Sat, 31 Oct 2026 12:34:56 GMT" — compare as time, not text
         if (sortKey === "created_at") {
           va = va ? new Date(va).getTime() : 0;
@@ -2142,8 +2290,12 @@
           : String(vb).localeCompare(String(va));
       });
 
-      document.getElementById("count-label").textContent =
-        `Showing ${rows.length} of ${allData.length} registrations`;
+      const shown = pageRows("records", rows, JSON.stringify([query, dateVal, drawFilters, sortKey, sortAsc]));
+      const first = (pages.records.page - 1) * pageSize + 1;
+      document.getElementById("count-label").textContent = rows.length
+        ? `Showing ${first}–${first + shown.length - 1} of ${rows.length} registrations` +
+          (rows.length < allData.length ? ` (${allData.length} in total)` : "")
+        : `Showing 0 of ${allData.length} registrations`;
 
       const tbody = document.getElementById("table-body");
 
@@ -2153,7 +2305,7 @@
         return;
       }
 
-      tbody.innerHTML = rows.map(r => {
+      tbody.innerHTML = shown.map(r => {
         const date = r.created_at
           ? toJSTDateTimeString(r.created_at)
           : "—";
@@ -2162,25 +2314,24 @@
           : r.ticket_used
             ? `<span class="badge badge-used">Used</span>`
             : `<span class="badge badge-pending">Pending</span>`;
-        const draw = r.draw_won
-          ? `<span class="badge badge-win">&#127881; ${r.draw_code || "Winner"}</span>`
-          : r.draw_played
-            ? `<span class="badge badge-noticket">Played</span>`
-            : `<span class="muted">—</span>`;
+        // a guest can have two draws: the normal wheel and the beer wheel
+        const draw = [
+          drawCell("&#127881;", r.draw_played, r.draw_won, r.draw_code, r.draw_used_at),
+          drawCell("&#127866;", r.beer_played, r.beer_won, r.beer_code, r.beer_used_at),
+        ].filter(Boolean).join("") || `<span class="muted">—</span>`;
         const checked = selectedRecords.has(r.email) ? "checked" : "";
-        const safeEmail = (r.email || "").replace(/'/g, "\\'");
         return `
           <tr>
             <td class="col-check">
-              <input type="checkbox" class="row-check" data-email="${r.email}"
-                     ${checked} onclick="toggleRow('records', '${safeEmail}', this)">
+              <input type="checkbox" class="row-check" data-email="${esc(r.email)}"
+                     ${checked} onclick="toggleRow('records', this.dataset.email, this)">
             </td>
-            <td>${r.first_name || "—"}</td>
-            <td>${r.last_name  || "—"}</td>
-            <td class="muted">${r.email   || "—"}</td>
-            <td class="muted">${r.phone   || "—"}</td>
-            <td class="muted">${r.country || "—"}</td>
-            <td class="muted">${(r.lang || "").toUpperCase()}</td>
+            <td>${esc(r.first_name || "—")}</td>
+            <td>${esc(r.last_name  || "—")}</td>
+            <td class="muted cell-email" title="${esc(r.email)}">${esc(r.email   || "—")}</td>
+            <td class="muted">${esc(r.phone   || "—")}</td>
+            <td class="muted">${esc(r.country || "—")}</td>
+            <td class="muted">${esc((r.lang || "").toUpperCase())}</td>
             <td>${badge}</td>
             <td>${draw}</td>
             <td class="muted">${date}</td>
@@ -2327,7 +2478,8 @@
           renderTrash();
           updateTrashBtn();
           if (failed > 0) alert(`${failed} record(s) could not be restored.`);
-        }
+        },
+        "Restore"
       );
     }
 
@@ -2402,29 +2554,29 @@
     }
 
     function renderTrash() {
+      const trashShown = pageRows("trash", trashData, "");
       const tbody = document.getElementById("trash-body");
       if (trashData.length === 0) {
         tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Trash is empty.</td></tr>`;
         updateBulkBar("trash");
         return;
       }
-      tbody.innerHTML = trashData.map(r => {
+      tbody.innerHTML = trashShown.map(r => {
         const delDate = r.deleted_at
           ? toJSTDateTimeString(r.deleted_at)
           : "—";
         const checked = selectedTrash.has(r.email) ? "checked" : "";
-        const safeEmail = (r.email || "").replace(/'/g, "\\'");
         return `
           <tr>
             <td class="col-check">
-              <input type="checkbox" class="row-check" data-email="${r.email}"
-                     ${checked} onclick="toggleRow('trash', '${safeEmail}', this)">
+              <input type="checkbox" class="row-check" data-email="${esc(r.email)}"
+                     ${checked} onclick="toggleRow('trash', this.dataset.email, this)">
             </td>
-            <td><strong>${r.room || "—"}</strong></td>
-            <td>${r.first_name || "—"}</td>
-            <td>${r.last_name  || "—"}</td>
-            <td class="muted">${r.email   || "—"}</td>
-            <td class="muted">${r.country || "—"}</td>
+            <td><strong>${esc(r.room || "—")}</strong></td>
+            <td>${esc(r.first_name || "—")}</td>
+            <td>${esc(r.last_name  || "—")}</td>
+            <td class="muted">${esc(r.email   || "—")}</td>
+            <td class="muted">${esc(r.country || "—")}</td>
             <td class="muted">${delDate}</td>
           </tr>`;
       }).join("");
@@ -2445,7 +2597,8 @@
     }
 
     // ── Confirm modal ───────────────────────────────────────────────
-    function openModal(title, msg, onConfirm) {
+    function openModal(title, msg, onConfirm, confirmLabel = "Delete") {
+      document.getElementById("modal-confirm-btn").textContent = confirmLabel;
       document.getElementById("modal-title").textContent = title;
       document.getElementById("modal-msg").textContent   = msg;
       modalAction = onConfirm;
@@ -2910,6 +3063,11 @@
             <p class="sub" id="an-media-sub">&nbsp;</p>
           </div>
           <div class="an-card">
+            <p class="label">Beer draw</p>
+            <p class="value" id="an-beer">0</p>
+            <p class="sub" id="an-beer-sub">&nbsp;</p>
+          </div>
+          <div class="an-card">
             <p class="label">Tickets used</p>
             <p class="value green" id="an-used">0</p>
             <p class="sub" id="an-used-sub">&nbsp;</p>
@@ -2952,7 +3110,7 @@
         <div class="an-table-wrap">
           <table class="an-table an-winners">
             <thead>
-              <tr><th>Date</th><th>Name</th><th>Source</th><th>Prize code</th></tr>
+              <tr><th>Date</th><th>Name</th><th>Source</th><th>Prize code</th><th>Used</th></tr>
             </thead>
             <tbody id="an-winners-body"></tbody>
           </table>
@@ -2963,7 +3121,7 @@
           <table class="an-table">
             <thead>
               <tr>
-                <th>Date</th><th>Total</th><th>Normal</th><th>Media</th><th>Used</th><th>Not used</th><th>Spins</th><th>Prizes</th>
+                <th>Date</th><th>Total</th><th>Normal</th><th>Media</th><th>Beer</th><th>Used</th><th>Not used</th><th>Spins</th><th>Prizes</th>
               </tr>
             </thead>
             <tbody id="an-daily-body"></tbody>
@@ -3186,21 +3344,23 @@
       document.getElementById("an-total").textContent   = t.total;
       document.getElementById("an-web").textContent     = t.web;
       document.getElementById("an-media").textContent   = t.media;
+      document.getElementById("an-beer").textContent    = t.beer ?? 0;
       document.getElementById("an-used").textContent    = t.used;
       document.getElementById("an-pending").textContent = t.pending;
 
       document.getElementById("an-total-sub").textContent   = `${days.length} day(s) with registrations`;
       document.getElementById("an-web-sub").textContent     = `${pct(t.web, t.total)}% of total`;
       document.getElementById("an-media-sub").textContent   = `${pct(t.media, t.total)}% of total`;
+      document.getElementById("an-beer-sub").textContent    = `${pct(t.beer ?? 0, t.total)}% of total`;
       document.getElementById("an-used-sub").textContent    = `${pct(t.used, t.web)}% of normal`;
       document.getElementById("an-pending-sub").textContent = `${pct(t.pending, t.web)}% of normal`;
 
-      const w = a.wheel || { spins: 0, spins_web: 0, spins_media: 0, wins: 0 };
+      const w = a.wheel || { spins: 0, spins_web: 0, spins_media: 0, spins_beer: 0, wins: 0 };
       document.getElementById("an-spins").textContent     = w.spins;
-      document.getElementById("an-spins-sub").textContent = `Normal ${w.spins_web} · Media ${w.spins_media}`;
+      document.getElementById("an-spins-sub").textContent = `Normal ${w.spins_web} · Media ${w.spins_media} · Beer ${w.spins_beer ?? 0}`;
       document.getElementById("an-wins").textContent      = w.wins;
       document.getElementById("an-wins-sub").textContent  = w.spins ? `${pct(w.wins, w.spins)}% of spins` : "\u00a0";
-      // only guests registered on the lucky-wheel version (/luckydraw, /media-luckydraw) can spin
+      // only guests registered on the lucky-wheel version (/luckydraw, /media-luckydraw, /spin) can spin
       const lucky = t.lucky ?? t.total;
       document.getElementById("an-part").textContent      = lucky ? `${pct(t.spun, lucky)}%` : "—";
       document.getElementById("an-part-sub").textContent  = `${t.spun} of ${lucky} lucky-wheel guests spun`;
@@ -3210,9 +3370,10 @@
         ? winners.map(x => `
           <tr>
             <td>${escAn(x.at)}</td><td>${escAn(x.name)}</td>
-            <td>${x.source === "media" ? "Media" : "Normal"}</td><td class="an-code">${escAn(x.code)}</td>
+            <td>${sourceLabel(x.source)}</td><td class="an-code">${escAn(x.code)}</td>
+            <td>${escAn(x.used || "Not yet")}</td>
           </tr>`).join("")
-        : `<tr><td colspan="4" class="empty-state">No prizes won in this range.</td></tr>`;
+        : `<tr><td colspan="5" class="empty-state">No prizes won in this range.</td></tr>`;
 
       document.getElementById("an-rate").textContent = t.web ? `${pct(t.used, t.web)}%` : "—";
       document.getElementById("an-bar-used").style.width    = `${pct(t.used, t.web)}%`;
@@ -3221,19 +3382,19 @@
       const tbody = document.getElementById("an-daily-body");
       const tfoot = document.getElementById("an-daily-foot");
       if (days.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No registrations in this range.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No registrations in this range.</td></tr>`;
         tfoot.innerHTML = "";
       } else {
         tbody.innerHTML = days.slice().reverse().map(d => `
           <tr>
             <td>${d.day}</td><td>${d.total}</td><td>${d.web}</td>
-            <td>${d.media}</td><td>${d.used}</td><td>${d.pending}</td>
+            <td>${d.media}</td><td>${d.beer ?? 0}</td><td>${d.used}</td><td>${d.pending}</td>
             <td>${d.spins}</td><td>${d.wins}</td>
           </tr>`).join("");
         tfoot.innerHTML = `
           <tr>
             <td>Total</td><td>${t.total}</td><td>${t.web}</td>
-            <td>${t.media}</td><td>${t.used}</td><td>${t.pending}</td>
+            <td>${t.media}</td><td>${t.beer ?? 0}</td><td>${t.used}</td><td>${t.pending}</td>
             <td>${w.spins}</td><td>${w.wins}</td>
           </tr>`;
       }
@@ -3248,7 +3409,7 @@
     function exportAnalyticsCSV() {
       if (!lastAnalytics) return;
       const { from, to, totals: t } = lastAnalytics;
-      const w = lastAnalytics.wheel || { spins: 0, spins_web: 0, spins_media: 0, wins: 0 };
+      const w = lastAnalytics.wheel || { spins: 0, spins_web: 0, spins_media: 0, spins_beer: 0, wins: 0 };
       const winners = lastAnalytics.winners || [];
       if (!t.total && !w.spins) return;
       const days = lastAnalytics.days || [];
@@ -3264,20 +3425,21 @@
       lines.push([q("Total registrations"),        t.total,   q("100%")].join(","));
       lines.push([q("Normal registrations (web)"), t.web,     q(pct(t.web, t.total) + "% of total")].join(","));
       lines.push([q("Media registrations"),        t.media,   q(pct(t.media, t.total) + "% of total")].join(","));
+      lines.push([q("Beer draw registrations"),    t.beer ?? 0, q(pct(t.beer ?? 0, t.total) + "% of total")].join(","));
       lines.push([q("Drink tickets used"),         t.used,    q(pct(t.used, t.web) + "% of normal")].join(","));
       lines.push([q("Drink tickets not used"),     t.pending, q(pct(t.pending, t.web) + "% of normal")].join(","));
-      lines.push([q("Lucky wheel spins"),          w.spins,   q(`Normal ${w.spins_web} / Media ${w.spins_media}`)].join(","));
+      lines.push([q("Lucky wheel spins"),          w.spins,   q(`Normal ${w.spins_web} / Media ${w.spins_media} / Beer ${w.spins_beer ?? 0}`)].join(","));
       lines.push([q("Lucky wheel prizes won"),     w.wins,    q(pct(w.wins, w.spins) + "% of spins")].join(","));
       lines.push([q("Lucky-wheel registrations"),  t.lucky ?? t.total, q(pct(t.lucky ?? t.total, t.total) + "% of total")].join(","));
       lines.push([q("Lucky wheel participation"),  t.spun,    q(pct(t.spun, t.lucky ?? t.total) + "% of lucky-wheel guests")].join(","));
       lines.push("");
-      lines.push(["Date", "Total", "Normal", "Media", "Tickets used", "Tickets not used", "Spins", "Prizes"].map(q).join(","));
-      days.forEach(d => lines.push([q(d.day), d.total, d.web, d.media, d.used, d.pending, d.spins, d.wins].join(",")));
-      lines.push([q("Total"), t.total, t.web, t.media, t.used, t.pending, w.spins, w.wins].join(","));
+      lines.push(["Date", "Total", "Normal", "Media", "Beer draw", "Tickets used", "Tickets not used", "Spins", "Prizes"].map(q).join(","));
+      days.forEach(d => lines.push([q(d.day), d.total, d.web, d.media, d.beer ?? 0, d.used, d.pending, d.spins, d.wins].join(",")));
+      lines.push([q("Total"), t.total, t.web, t.media, t.beer ?? 0, t.used, t.pending, w.spins, w.wins].join(","));
       if (winners.length) {
         lines.push("");
-        lines.push(["Prize date", "Name", "Source", "Prize code"].map(q).join(","));
-        winners.forEach(x => lines.push([q(x.at), q(x.name), q(x.source === "media" ? "Media" : "Normal"), q(x.code)].join(",")));
+        lines.push(["Prize date", "Name", "Source", "Prize code", "Used"].map(q).join(","));
+        winners.forEach(x => lines.push([q(x.at), q(x.name), q(sourceLabel(x.source)), q(x.code), q(x.used || "Not yet")].join(",")));
       }
 
       let suffix = "all";

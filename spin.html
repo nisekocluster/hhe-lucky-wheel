@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hilton Niseko Village – Hilton Honors Registration</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --navy: hsl(220, 55%, 14%);
+      --navy-mid: hsl(220, 45%, 18%);
+      --navy-light: hsl(220, 35%, 24%);
+      --navy-border: hsl(220, 30%, 28%);
+      --gold: hsl(40, 80%, 55%);
+      --gold-light: hsl(40, 90%, 70%);
+      --gold-dim: hsla(40, 80%, 55%, 0.15);
+      --cream: hsl(40, 50%, 94%);
+      --muted: hsl(220, 20%, 55%);
+      --error: hsl(0, 75%, 60%);
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--navy);
+      color: var(--cream);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 2.5rem 1rem 0;
+    }
+
+    h1, h2, h3 { font-family: 'Playfair Display', serif; }
+
+    .wrapper {
+      width: 100%;
+      max-width: 520px;
+      animation: floatIn 0.6s ease-out;
+    }
+
+    /* ── Language Switcher ── */
+    .lang-switcher {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.35rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: 1px solid var(--navy-border);
+      color: var(--muted);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s, background 0.2s;
+    }
+
+    .lang-btn:hover {
+      border-color: var(--gold);
+      color: var(--gold-light);
+    }
+
+    .lang-btn.active {
+      border-color: var(--gold);
+      color: var(--navy);
+      background: var(--gold);
+      font-weight: 600;
+    }
+
+    /* ── Header ── */
+    .header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    .hotel-eyebrow {
+      font-size: 0.7rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--gold);
+      font-weight: 500;
+      margin-bottom: 0.75rem;
+    }
+
+    .header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--cream);
+      margin-bottom: 0.4rem;
+      line-height: 1.15;
+    }
+
+    .header p {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: linear-gradient(160deg, var(--navy-mid), var(--navy));
+      border: 1px solid var(--navy-border);
+      border-radius: 18px;
+      padding: 2rem;
+    }
+
+    .section-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: var(--cream);
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--navy-border);
+    }
+
+    /* ── Form ── */
+    .field-group { margin-bottom: 1.25rem; }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.875rem;
+      margin-bottom: 1.25rem;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--cream);
+      margin-bottom: 0.4rem;
+    }
+
+    label .req {
+      font-size: 0.75rem;
+      color: var(--gold);
+      font-style: italic;
+      font-weight: 400;
+    }
+
+    input, select {
+      width: 100%;
+      height: 46px;
+      padding: 0 1rem;
+      border-radius: 10px;
+      border: 1px solid var(--navy-border);
+      background: hsl(220, 40%, 11%);
+      color: var(--cream);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.9375rem;
+      outline: none;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23888' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 1rem center;
+      padding-right: 2.5rem;
+      cursor: pointer;
+    }
+
+    input::placeholder { color: hsl(220, 20%, 38%); }
+    select option { background: hsl(220, 45%, 15%); }
+
+    input:focus, select:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px var(--gold-dim);
+    }
+
+    .sub-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 0.3rem;
+    }
+
+    /* ── Privacy ── */
+    .privacy {
+      background: hsla(220, 40%, 10%, 0.6);
+      border: 1px solid var(--navy-border);
+      border-radius: 10px;
+      padding: 1rem 1.125rem;
+      font-size: 0.78rem;
+      line-height: 1.65;
+      color: hsl(220, 15%, 55%);
+      margin-bottom: 1.5rem;
+    }
+
+    .privacy a {
+      color: var(--gold-light);
+      text-decoration: underline;
+      text-decoration-color: hsla(40, 80%, 65%, 0.4);
+    }
+
+    .privacy a:hover { color: var(--gold); }
+
+    /* ── Consent checkbox ── */
+    .consent {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin: 0 0 0.75rem;
+      padding: 0.875rem 1.125rem;
+      background: hsla(220, 40%, 10%, 0.6);
+      border: 1px solid var(--navy-border);
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 400;
+      line-height: 1.55;
+      color: var(--cream);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .consent input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .consent-box {
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      margin-top: 1px;
+      border: 1.5px solid var(--muted);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .consent-box svg { opacity: 0; transition: opacity 0.15s; }
+    .consent input:focus-visible + .consent-box { box-shadow: 0 0 0 3px var(--gold-dim); border-color: var(--gold); }
+    .consent.on { border-color: var(--gold); background: hsla(40, 80%, 55%, 0.08); }
+    .consent.on .consent-box { background: var(--gold); border-color: var(--gold); }
+    .consent.on .consent-box svg { opacity: 1; }
+    .consent.err { border-color: var(--error); }
+    .consent a {
+      color: var(--gold-light);
+      text-decoration: underline;
+      text-decoration-color: hsla(40, 80%, 65%, 0.4);
+    }
+    .consent a:hover { color: var(--gold); }
+    .consent-msg {
+      display: none;
+      margin: -0.25rem 0 0.75rem;
+      font-size: 0.8125rem;
+      color: hsl(0, 85%, 70%);
+    }
+    button[type="submit"].consent-off { opacity: 0.45; }
+    button[type="submit"].consent-off:hover { transform: none; }
+
+    /* ── Error ── */
+    .error {
+      background: hsla(0, 75%, 55%, 0.12);
+      border: 1px solid hsla(0, 75%, 55%, 0.4);
+      color: hsl(0, 85%, 70%);
+      padding: 0.75rem 1rem;
+      border-radius: 10px;
+      margin-bottom: 1rem;
+      font-size: 0.875rem;
+      display: none;
+    }
+
+    /* ── Button ── */
+    button[type="submit"] {
+      width: 100%;
+      height: 52px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--gold), hsl(30, 90%, 45%));
+      color: var(--navy);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      letter-spacing: 0.04em;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+
+    button[type="submit"]:hover { opacity: 0.92; transform: translateY(-1px); }
+    button[type="submit"]:active { transform: translateY(0); opacity: 1; }
+
+
+    @keyframes floatIn {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Tablet (max 640px) ── */
+    @media (max-width: 640px) {
+      body {
+        padding: 1.5rem 0.75rem 2rem;
+        align-items: flex-start;
+      }
+
+      .wrapper {
+        max-width: 100%;
+      }
+
+      .lang-switcher {
+        gap: 0.25rem;
+        margin-bottom: 1.25rem;
+      }
+
+      .lang-btn {
+        font-size: 0.7rem;
+        padding: 0.28rem 0.5rem;
+      }
+
+      .header h1 {
+        font-size: 1.6rem;
+      }
+
+      .header p {
+        font-size: 0.825rem;
+      }
+
+      .card {
+        padding: 1.5rem 1.125rem;
+        border-radius: 14px;
+      }
+
+      .section-title {
+        font-size: 1rem;
+      }
+
+      /* Stack first/last name on mobile */
+      .field-row {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+      }
+
+      input, select {
+        height: 50px;          /* easier tap target */
+        font-size: 1rem;       /* prevents iOS auto-zoom (must be ≥16px) */
+      }
+
+      button[type="submit"] {
+        height: 54px;
+        font-size: 1rem;
+      }
+
+    }
+
+    /* ── Small phones (max 380px) ── */
+    @media (max-width: 380px) {
+      .header h1 {
+        font-size: 1.35rem;
+      }
+
+      .card {
+        padding: 1.25rem 1rem;
+      }
+
+      .lang-btn {
+        font-size: 0.65rem;
+        padding: 0.25rem 0.45rem;
+      }
+    }
+
+    /* ── Site footer ── */
+    .site-footer {
+      width: 100%;
+      max-width: 520px;
+      margin-top: 3rem;
+      padding: 1.5rem 0 2rem;
+      border-top: 1px solid hsla(40, 30%, 60%, 0.08);
+      text-align: center;
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      color: hsla(40, 30%, 80%, 0.4);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+
+    <!-- Language Switcher -->
+    <div class="lang-switcher">
+      <button class="lang-btn active" data-lang="en" onclick="setLang('en')">EN</button>
+      <button class="lang-btn" data-lang="ja" onclick="setLang('ja')">日本語</button>
+      <button class="lang-btn" data-lang="ko" onclick="setLang('ko')">한국어</button>
+      <button class="lang-btn" data-lang="zh" onclick="setLang('zh')">中文</button>
+    </div>
+
+    <div class="header">
+      <div class="hotel-eyebrow">Hilton Niseko Village</div>
+      <h1 data-i18n="title">Join Hilton Honors</h1>
+      <p data-i18n="subtitle">All fields are required unless marked optional.</p>
+    </div>
+
+    <div id="error" class="error"></div>
+
+    <div class="card">
+      <p class="section-title" data-i18n="title">Join Hilton Honors</p>
+
+      <form id="ticketForm">
+
+        <div class="field-row">
+          <div>
+            <label><span data-i18n="firstName">First Name</span> <span class="req" data-i18n="required">(Required)</span></label>
+            <input type="text" id="firstName" required>
+          </div>
+          <div>
+            <label><span data-i18n="lastName">Last Name</span> <span class="req" data-i18n="required">(Required)</span></label>
+            <input type="text" id="lastName" required>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label><span data-i18n="phone">Phone</span> <span class="req" data-i18n="required">(Required)</span></label>
+          <input type="tel" id="phone" inputmode="numeric" required>
+        </div>
+
+        <div class="field-group">
+          <label><span data-i18n="email">Email</span> <span class="req" data-i18n="required">(Required)</span></label>
+          <input type="email" id="correo" required>
+        </div>
+
+        <div class="field-group">
+          <label><span data-i18n="country">Country / Region</span> <span class="req" data-i18n="required">(Required)</span></label>
+          <input type="text" id="country" required>
+        </div>
+
+        <label class="consent" id="consentRow">
+          <input type="checkbox" id="consent">
+          <span class="consent-box" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="hsl(220, 55%, 14%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="consent-text"><span data-i18n="consentText">I have read and agree to the </span><a href="https://www.hilton.com/en/hilton-honors/terms/" target="_blank" rel="noopener" data-i18n="consentTerms">Hilton Honors Terms and Conditions</a><span data-i18n="consentAnd"> and the </span><a href="https://www.hilton.com/en/hilton-honors/privacy-policy/" target="_blank" rel="noopener" data-i18n="consentPolicy">Hilton Global Privacy Statement</a><span data-i18n="consentEnd">.</span></span>
+        </label>
+        <p class="consent-msg" id="consentMsg" role="alert" data-i18n="consentRequired">Check the box above to continue.</p>
+
+        <div class="privacy">
+          <span data-i18n="privacyText">By clicking the SUBMIT button, I confirm that I have read the above statement and I agree to the</span>
+          <a href="https://www.hilton.com/en/hilton-honors/terms/" target="_blank" data-i18n="privacyTerms">Hilton Honors Program Terms and Conditions</a>,
+          <span data-i18n="privacyAnd">and I agree to the collection, use, sharing and transfer of information as set out in the</span>
+          <a href="https://www.hilton.com/en/hilton-honors/privacy-policy/" target="_blank" data-i18n="privacyPolicy">Hilton Global Privacy Statement</a><span data-i18n="privacyEnd">.</span>
+        </div>
+
+        <button type="submit" class="consent-off" data-i18n="submit">Submit</button>
+
+      </form>
+    </div>
+
+  </div>
+
+  <footer class="site-footer">
+    Niseko・Hokkaido・2026
+  </footer>
+
+  <script>
+    // ─────────────────────────────────────────────────────────────────
+    // 🔧 CONFIGURACIÓN — Cambia esta URL por la de tu proyecto Railway
+    //    Ejemplo: "https://hilton-niseko-api.up.railway.app"
+    // ─────────────────────────────────────────────────────────────────
+    const API_URL = "https://hheluckydraw-production.up.railway.app";
+    // Same form as index.html. Only difference: after Submit the guest goes
+    // straight to the beer wheel (spin-wheel.html), with no drink ticket.
+    const SOURCE    = "beer";
+    const SPUN_KEY  = "hnv_spin_guest";   // last guest registered here on this phone
+
+    function wheelUrl(nombre, correo, lang) {
+      return "spin-wheel.html?" + new URLSearchParams({ nombre, correo, lang: lang || currentLang }).toString();
+    }
+
+    // This phone has already joined: scanning the code again goes straight to
+    // the wheel, which shows the result (or lets them spin if they had not yet).
+    try {
+      const prev = JSON.parse(localStorage.getItem(SPUN_KEY) || "null");
+      if (prev && prev.correo && prev.nombre) {
+        window.location.replace(wheelUrl(prev.nombre, prev.correo, prev.lang || "en"));
+      }
+    } catch {}
+
+    const translations = {
+      en: {
+        title: "Join Hilton Honors",
+        subtitle: "All fields are required unless marked optional.",
+        room: "Room Number",
+        required: "(Required)",
+        firstName: "First Name",
+        lastName: "Last Name",
+        phone: "Phone",
+        email: "Email",
+        country: "Country / Region",
+        zip: "ZIP / Postal Code",
+        submit: "Submit",
+        privacyText: "By clicking the SUBMIT button, I confirm that I have read the above statement and I agree to the",
+        privacyTerms: "Hilton Honors Program Terms and Conditions",
+        privacyAnd: "and I agree to the collection, use, sharing and transfer of information as set out in the",
+        privacyPolicy: "Hilton Global Privacy Statement",
+        privacyEnd: ".",
+        errorRequired: "Please complete all required fields.",
+        errorPhone: "Please enter a valid phone number, using numbers only.",
+        errorEmail: "Please check your email address. The part after @ is not correct (for example: name@gmail.com).",
+        errorUsedName: "This name has already been registered.",
+        errorUsedEmail: "This email address has already been registered.",
+        errorUsed: "This name and email have already been registered.",
+        errorUsedPhone: "This phone number has already been used to join.",
+        errorUsedHint: "If you have already joined, enter the same email and phone number to see your result.",
+        errorOtherForm: "You are already registered for Hilton Honors with us. This draw is only for new registrations.",
+        errorServer: "Server error. Please try again.",
+        errorOffline: "Could not reach server. Please check your connection.",
+        submitting: "Submitting…",
+        consentText: "I have read and agree to the ",
+        consentTerms: "Hilton Honors Terms and Conditions",
+        consentAnd: " and the ",
+        consentPolicy: "Hilton Global Privacy Statement",
+        consentEnd: ".",
+        consentRequired: "Check the box above to continue.",
+      },
+      ja: {
+        title: "ヒルトン・オナーズへのご入会",
+        subtitle: "特に記載のない限り、すべての項目は必須です。",
+        room: "部屋番号",
+        required: "（必須）",
+        lastName: "名 (半角ローマ字）",
+        firstName: "姓 (半角ローマ字）",
+        phone: "携帯電話番号",
+        email: "メールアドレス",
+        country: "国 / 地域 (半角ローマ字）",
+        zip: "郵便番号",
+        submit: "送信",
+        privacyText: "送信ボタンをクリックすることで、上記の内容を読んだことを確認し、",
+        privacyTerms: "ヒルトン・オナーズ プログラム利用規約",
+        privacyAnd: "に同意し、",
+        privacyPolicy: "ヒルトン グローバル プライバシーポリシー",
+        privacyEnd: "に記載された情報の収集、使用、共有、転送に同意します。",
+        errorRequired: "すべての必須項目を入力してください。",
+        errorPhone: "電話番号は数字のみで正しく入力してください。",
+        errorEmail: "メールアドレスをご確認ください。@の後ろの部分が正しくありません（例：name@gmail.com）。",
+        errorUsedName: "この氏名はすでに登録済みです。",
+        errorUsedEmail: "このメールアドレスはすでに登録済みです。",
+        errorUsed: "この氏名とメールアドレスはすでに登録済みです。",
+        errorUsedPhone: "この電話番号はすでに使用されています。",
+        errorUsedHint: "登録済みの方は、登録時と同じメールアドレスと電話番号を入力すると結果を確認できます。",
+        errorOtherForm: "すでにヒルトン・オナーズにご登録済みです。この抽選は新規ご登録の方のみが対象です。",
+        errorServer: "サーバーエラーが発生しました。もう一度お試しください。",
+        errorOffline: "サーバーに接続できません。接続を確認してください。",
+        submitting: "送信中…",
+        consentText: "",
+        consentTerms: "ヒルトン・オナーズ プログラム利用規約",
+        consentAnd: "および",
+        consentPolicy: "ヒルトン グローバル プライバシーポリシー",
+        consentEnd: "を読み、同意します。",
+        consentRequired: "続行するには、上のチェックボックスにチェックを入れてください。",
+      },
+      ko: {
+        title: "힐튼 Honors에 가입하세요",
+        subtitle: "선택 사항으로 표시되지 않은 모든 항목은 필수입니다.",
+        room: "객실 번호",
+        required: "(필수)",
+        firstName: "성 (영문)",
+        lastName: "이름 (영문)",
+        phone: "휴대폰 번호",
+        email: "이메일",
+        country: "국가 / 지역　(영문)",
+        zip: "우편번호",
+        submit: "제출",
+        privacyText: "제출 버튼을 클릭함으로써 위 내용을 읽었음을 확인하며, ",
+        privacyTerms: "힐튼 Honors에 프로그램 이용약관",
+        privacyAnd: "에 동의하고,",
+        privacyPolicy: "힐튼 글로벌 개인정보 처리방침",
+        privacyEnd: "에 명시된 정보의 수집, 사용, 공유 및 전송에 동의합니다.",
+        errorRequired: "모든 필수 항목을 입력해 주세요.",
+        errorPhone: "전화번호를 숫자만 사용하여 올바르게 입력해 주세요.",
+        errorEmail: "이메일 주소를 확인해 주세요. @ 뒤의 주소가 올바르지 않습니다(예: name@gmail.com).",
+        errorUsedName: "이 이름은 이미 등록되었습니다.",
+        errorUsedEmail: "이 이메일은 이미 등록되었습니다.",
+        errorUsed: "이 이름과 이메일은 이미 등록되었습니다.",
+        errorUsedPhone: "이 전화번호는 이미 사용되었습니다.",
+        errorUsedHint: "이미 등록하셨다면 등록 시 사용한 이메일과 전화번호를 똑같이 입력하시면 결과를 볼 수 있습니다.",
+        errorOtherForm: "이미 힐튼 아너스에 등록하셨습니다. 이 추첨은 신규 등록자만 참여하실 수 있습니다.",
+        errorServer: "서버 오류가 발생했습니다. 다시 시도해 주세요.",
+        errorOffline: "서버에 연결할 수 없습니다. 연결을 확인하세요.",
+        submitting: "제출 중…",
+        consentText: "",
+        consentTerms: "힐튼 아너스 프로그램 이용약관",
+        consentAnd: " 및 ",
+        consentPolicy: "힐튼 글로벌 개인정보 처리방침",
+        consentEnd: "을 읽었으며 이에 동의합니다.",
+        consentRequired: "계속하려면 위의 확인란을 선택해 주세요.",
+      },
+      zh: {
+        title: "加入希尔顿荣誉客会",
+        subtitle: "除非为可选项，否则所有字段为必填项。",
+        room: "房间号",
+        required: "（必填）",
+        firstName: "名字（半角罗马字）",
+        lastName: "姓氏（半角罗马字）",
+        phone: "电话号码",
+        email: "电子邮箱",
+        country: "国家 / 地区（半角罗马字）",
+        zip: "邮政编码",
+        submit: "提交",
+        privacyText: "点击提交按钮即表示我确认已阅读上述内容，并同意",
+        privacyTerms: "希尔顿荣誉客会计划条款与条件",
+        privacyAnd: "，并同意按照",
+        privacyPolicy: "希尔顿全球隐私声明",
+        privacyEnd: "中所述收集、使用、共享和传输信息。",
+        errorRequired: "请填写所有必填字段。",
+        errorPhone: "请输入有效的电话号码，仅限数字。",
+        errorEmail: "请检查您的电子邮箱。@ 后面的部分不正确（例如：name@gmail.com）。",
+        errorUsedName: "该姓名已被注册。",
+        errorUsedEmail: "该电子邮箱已被注册。",
+        errorUsed: "该姓名和电子邮箱已被注册。",
+        errorUsedPhone: "该电话号码已被使用。",
+        errorUsedHint: "如果您已注册，请输入注册时使用的电子邮箱和电话号码以查看结果。",
+        errorOtherForm: "您已注册希尔顿荣誉客会。本次抽奖仅限新注册的客人参加。",
+        errorServer: "服务器错误，请重试。",
+        errorOffline: "无法连接到服务器，请检查您的网络连接。",
+        submitting: "提交中…",
+        consentText: "我已阅读并同意",
+        consentTerms: "希尔顿荣誉客会计划条款与条件",
+        consentAnd: "和",
+        consentPolicy: "希尔顿全球隐私声明",
+        consentEnd: "。",
+        consentRequired: "请勾选上方的复选框以继续。",
+      },
+      fr: {
+        title: "Rejoignez Hilton Honors",
+        subtitle: "Tous les champs sont obligatoires sauf indication contraire.",
+        room: "Numéro de chambre",
+        required: "(Obligatoire)",
+        firstName: "Prénom",
+        lastName: "Nom de famille",
+        phone: "Téléphone",
+        email: "Adresse e-mail",
+        country: "Pays / Région",
+        zip: "Code postal",
+        submit: "Soumettre",
+        privacyText: "En cliquant sur le bouton SOUMETTRE, je confirme avoir lu la déclaration ci-dessus et j'accepte les",
+        privacyTerms: "Conditions du programme Hilton Honors",
+        privacyAnd: "et j'accepte la collecte, l'utilisation, le partage et le transfert d'informations tels que définis dans la",
+        privacyPolicy: "Déclaration de confidentialité mondiale de Hilton",
+        privacyEnd: ".",
+        errorRequired: "Veuillez remplir tous les champs obligatoires.",
+        errorPhone: "Veuillez saisir un numéro de téléphone valide, en chiffres uniquement.",
+        errorEmail: "Vérifiez votre adresse e-mail. La partie après @ est incorrecte (par exemple : nom@gmail.com).",
+        errorUsedName: "Ce nom a déjà été enregistré.",
+        errorUsedEmail: "Cette adresse e-mail a déjà été enregistrée.",
+        errorUsed: "Ce nom et cet e-mail ont déjà été enregistrés.",
+        errorUsedPhone: "Ce numéro de téléphone a déjà été utilisé.",
+        errorUsedHint: "Si vous êtes déjà inscrit, saisissez le même e-mail et le même numéro de téléphone pour voir votre résultat.",
+        errorOtherForm: "Vous êtes déjà inscrit à Hilton Honors chez nous. Ce tirage est réservé aux nouvelles inscriptions.",
+        errorServer: "Erreur serveur. Veuillez réessayer.",
+        errorOffline: "Impossible de contacter le serveur. Vérifiez votre connexion.",
+        submitting: "Envoi en cours…",
+        consentText: "J'ai lu et j'accepte les ",
+        consentTerms: "Conditions du programme Hilton Honors",
+        consentAnd: " et la ",
+        consentPolicy: "Déclaration de confidentialité mondiale de Hilton",
+        consentEnd: ".",
+        consentRequired: "Cochez la case ci-dessus pour continuer.",
+      },
+      es: {
+        title: "Únete a Hilton Honors",
+        subtitle: "Todos los campos son obligatorios salvo indicación contraria.",
+        room: "Número de habitación",
+        required: "(Requerido)",
+        firstName: "Nombre",
+        lastName: "Apellido",
+        phone: "Teléfono",
+        email: "Correo electrónico",
+        country: "País / Región",
+        zip: "Código postal",
+        submit: "Enviar",
+        privacyText: "Al hacer clic en el botón ENVIAR, confirmo que he leído la declaración anterior y acepto los",
+        privacyTerms: "Términos y condiciones del programa Hilton Honors",
+        privacyAnd: "y acepto la recopilación, uso, intercambio y transferencia de información según lo establecido en la",
+        privacyPolicy: "Declaración de privacidad global de Hilton",
+        privacyEnd: ".",
+        errorRequired: "Por favor, completa todos los campos requeridos.",
+        errorPhone: "Escribe un número de teléfono válido, solo con números.",
+        errorEmail: "Revisa tu correo electrónico. La parte después de @ no es correcta (por ejemplo: nombre@gmail.com).",
+        errorUsedName: "Este nombre ya ha sido registrado.",
+        errorUsedEmail: "Este correo electrónico ya ha sido registrado.",
+        errorUsed: "Este nombre y correo electrónico ya han sido registrados.",
+        errorUsedPhone: "Este número de teléfono ya ha sido utilizado.",
+        errorUsedHint: "Si ya te registraste, escribe el mismo correo y el mismo teléfono para ver tu resultado.",
+        errorOtherForm: "Ya estás registrado en Hilton Honors con nosotros. Este sorteo es solo para nuevos registros.",
+        errorServer: "Error del servidor. Por favor, inténtalo de nuevo.",
+        errorOffline: "No se puede conectar al servidor. Verifica tu conexión.",
+        submitting: "Enviando…",
+        consentText: "He leído y acepto los ",
+        consentTerms: "Términos y condiciones del programa Hilton Honors",
+        consentAnd: " y la ",
+        consentPolicy: "Declaración de privacidad global de Hilton",
+        consentEnd: ".",
+        consentRequired: "Marca la casilla de arriba para continuar.",
+      }
+    };
+
+    let currentLang = 'en';
+
+    function setLang(lang) {
+      currentLang = lang;
+      const t = translations[lang];
+      // Only update leaf elements — elements whose children are NOT also i18n targets.
+      // This prevents a parent label from wiping out its nested span children.
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (t[key] == null) return;
+        const hasI18nChild = el.querySelector('[data-i18n]');
+        if (hasI18nChild) return; // skip containers, only update leaves
+        el.textContent = t[key];
+      });
+      document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-lang') === lang);
+      });
+      document.documentElement.lang = lang;
+    }
+
+
+    // ── Latin-only input filter ────────────────────────────────────────
+    // Allows: a-z, A-Z, accented/diacritic latin chars, spaces, hyphens, apostrophes
+    const LATIN_REGEX = /^[A-Za-zÀ-ɏ\s\-\'\u2019\.]*$/;
+
+    function enforceLatin(input) {
+      input.addEventListener("input", function () {
+        const val = this.value;
+        if (!LATIN_REGEX.test(val)) {
+          // Remove any non-latin character typed
+          this.value = [...val].filter(ch => LATIN_REGEX.test(ch)).join("");
+          this.style.borderColor = "var(--error)";
+          setTimeout(() => this.style.borderColor = "", 600);
+        }
+      });
+    }
+
+    enforceLatin(document.getElementById("firstName"));
+    enforceLatin(document.getElementById("lastName"));
+    enforceLatin(document.getElementById("country"));
+
+    // ── Phone: numbers only ───────────────────────────────────────────
+    // Symbols are removed as they are typed or auto-filled (+81 90-… → 8190…)
+    document.getElementById("phone").addEventListener("input", function () {
+      const digits = this.value.normalize("NFKC").replace(/[^0-9]/g, "").slice(0, 17);
+      if (digits !== this.value) this.value = digits;
+    });
+    const validPhone = v => /^[0-9]{7,17}$/.test(v);
+
+    // ── Email: real-looking domain after the @ ────────────────────────
+    // Keep these lists equal to the ones in server.py, which checks again.
+    const FAKE_TLDS  = ["con", "cmo", "comm", "coom", "ccom", "vom", "xom", "cim", "cpm", "ocm", "copm", "nett", "nte", "ogr", "jpp"];
+    const ONE_DOMAIN = { gmail: "gmail.com", icloud: "icloud.com", naver: "naver.com", qq: "qq.com",
+                         docomo: "docomo.ne.jp", ezweb: "ezweb.ne.jp" };
+    const TYPO_NAMES = ["gmial", "gamil", "gmai", "gmal", "gnail", "gmaill", "gmil", "hotmial", "hotmai", "hotmal",
+                        "homail", "yahooo", "yaho", "yhoo", "iclod", "icoud", "outlok", "outloook"];
+    function validEmail(v) {
+      const m = v.match(/^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24})$/);
+      if (!m) return false;
+      const host = m[1], parts = host.split("."), name = parts[0], tld = parts[parts.length - 1];
+      if (FAKE_TLDS.includes(tld) || TYPO_NAMES.includes(name)) return false;
+      if (Object.hasOwn(ONE_DOMAIN, name)) return host === ONE_DOMAIN[name];
+      return !/^(yahoo|hotmail|outlook|live|msn)\.(co|cm|om|ne)$/.test(host);
+    }
+
+    // ── Remember the guest on this phone ──────────────────────────────
+    function goToWheel(nombre, correo) {
+      try { localStorage.setItem(SPUN_KEY, JSON.stringify({ nombre, correo, lang: currentLang })); } catch {}
+      // replace: "back" must not return to a form already submitted
+      window.location.replace(wheelUrl(nombre, correo));
+    }
+
+    // ── Consent checkbox: highlight row + enable Submit look ─────────────
+    function syncConsent() {
+      const on = document.getElementById("consent").checked;
+      document.getElementById("consentRow").classList.toggle("on", on);
+      document.querySelector("button[type='submit']").classList.toggle("consent-off", !on);
+      if (on) {
+        document.getElementById("consentRow").classList.remove("err");
+        document.getElementById("consentMsg").style.display = "none";
+      }
+    }
+    document.getElementById("consent").addEventListener("change", syncConsent);
+    window.addEventListener("pageshow", syncConsent);
+    syncConsent();
+
+    document.getElementById("ticketForm").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      const t = translations[currentLang];
+      const errorEl = document.getElementById("error");
+      const submitBtn = document.querySelector("button[type='submit']");
+      errorEl.style.display = "none";
+
+      const firstName = document.getElementById("firstName").value.trim();
+      const lastName  = document.getElementById("lastName").value.trim();
+      const correo    = document.getElementById("correo").value.trim().toLowerCase();
+      const phone     = document.getElementById("phone").value.trim();
+      const country   = document.getElementById("country").value.trim();
+
+      if (!firstName || !lastName || !correo || !phone || !country) {
+        errorEl.textContent = t.errorRequired;
+        errorEl.style.display = "block";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      if (!validPhone(phone) || !validEmail(correo)) {
+        errorEl.textContent = validPhone(phone) ? t.errorEmail : t.errorPhone;
+        errorEl.style.display = "block";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      // ── Consent checkbox ──────────────────────────────────────────────
+      if (!document.getElementById("consent").checked) {
+        document.getElementById("consentRow").classList.add("err");
+        document.getElementById("consentMsg").style.display = "block";
+        document.getElementById("consentRow").scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = t.submitting || "...";
+
+      try {
+        const res = await fetch(`${API_URL}/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ firstName, lastName, email: correo, phone, country, lang: currentLang, source: SOURCE, luckyDraw: true })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          if (res.status === 409) {
+            // Server-side duplicate — determine which field caused it if possible
+            const msg = (data.field === "email") ? t.errorUsedEmail
+                      : (data.field === "name")  ? t.errorUsedName
+                      : (data.field === "phone") ? t.errorUsedPhone
+                      : t.errorUsed;
+            errorEl.textContent = (data.field === "other_form") ? t.errorOtherForm
+                                : msg + " " + t.errorUsedHint;
+          } else if (data.error === "invalid_field") {
+            errorEl.textContent = data.field === "phone" ? t.errorPhone : t.errorEmail;
+          } else {
+            errorEl.textContent = t.errorServer;
+          }
+          errorEl.style.display = "block";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          submitBtn.disabled = false;
+          submitBtn.textContent = t.submit;
+          return;
+        }
+
+        // Already registered with this email and phone (history cleared, another
+        // phone): the server answers with the stored guest.
+        goToWheel(data.existing ? data.name  : firstName + " " + lastName,
+                  data.existing ? data.email : correo);
+
+      } catch (err) {
+        errorEl.textContent = t.errorOffline;
+        errorEl.style.display = "block";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        submitBtn.disabled = false;
+        submitBtn.textContent = t.submit;
+      }
+    });
+  </script>
+</body>
+</html>
