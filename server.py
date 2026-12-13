@@ -1,6 +1,6 @@
 from flask import Flask, request, jsonify, send_from_directory, abort
 from flask_cors import CORS
-import psycopg2, psycopg2.extras, os, traceback, re, hmac, time, secrets
+import psycopg2, psycopg2.extras, os, traceback, re, hmac, time, secrets, unicodedata
 
 app = Flask(__name__)
 
@@ -17,8 +17,8 @@ if not ADMIN_PASSWORD:
 # PIN for the Analytics section of admin.html. Set it in Railway → Variables.
 # If it is not set, analytics stays locked (no default PIN on purpose).
 ANALYTICS_PIN  = os.environ.get("ANALYTICS_PIN", "").strip()
-# Lucky draw: every Nth draw wins. Web (index.html) and media (media.html)
-# guests have separate counters, each with its own N. Default 35.
+# Lucky draw: every Nth draw wins. Web (index.html), media (media.html) and
+# beer (spin.html) guests have separate counters, each with its own N.
 def _env_int(name, default):
     try:
         return max(1, int(os.environ.get(name, str(default))))
@@ -27,6 +27,7 @@ def _env_int(name, default):
 
 LUCKY_DRAW_EVERY       = _env_int("LUCKY_DRAW_EVERY", 35)
 LUCKY_DRAW_EVERY_MEDIA = _env_int("LUCKY_DRAW_EVERY_MEDIA", 35)
+LUCKY_DRAW_EVERY_BEER  = _env_int("LUCKY_DRAW_EVERY_BEER", 3)
 
 
 def get_db():
@@ -91,6 +92,7 @@ def init_db():
             # 2b. Add source column to existing installs
             #     'web'   → index.html (con drink ticket)
             #     'media' → media.html (sin ticket)
+            #     'beer'  → spin.html  (sin ticket, ruleta con premio de cerveza)
             run_sql(cur, "add source col", """
                 DO $$
                 BEGIN
@@ -213,8 +215,12 @@ def init_db():
                     "CREATE SEQUENCE IF NOT EXISTS lucky_draw_seq_media START 1")
             con.commit()
 
+            run_sql(cur, "create beer lucky draw sequence",
+                    "CREATE SEQUENCE IF NOT EXISTS lucky_draw_seq_beer START 1")
+            con.commit()
+
             # 11. Which version of the form the guest used: with lucky wheel
-            #     (/luckydraw, /media-luckydraw) or without (/, /media). Guests registered
+            #     (/luckydraw, /media-luckydraw, /spin) or without (/, /media). Guests registered
             #     before this column existed all had the wheel, hence DEFAULT TRUE.
             run_sql(cur, "add lucky_draw col", """
                 ALTER TABLE registrations
@@ -222,7 +228,98 @@ def init_db():
             """)
             con.commit()
 
+            # 12. Prize handed over (NULL → not yet), and the beer draw in its
+            #     own columns. beer_ok → the guest registered on spin.html
+            run_sql(cur, "add beer draw cols", """
+                ALTER TABLE registrations
+                    ADD COLUMN IF NOT EXISTS draw_used_at TIMESTAMPTZ,
+                    ADD COLUMN IF NOT EXISTS beer_ok      BOOLEAN DEFAULT FALSE,
+                    ADD COLUMN IF NOT EXISTS beer_number  INTEGER,
+                    ADD COLUMN IF NOT EXISTS beer_won     BOOLEAN DEFAULT FALSE,
+                    ADD COLUMN IF NOT EXISTS beer_code    TEXT,
+                    ADD COLUMN IF NOT EXISTS beer_at      TIMESTAMP,
+                    ADD COLUMN IF NOT EXISTS beer_used_at TIMESTAMPTZ
+            """)
+            con.commit()
+
+            # Beer guests from before these columns existed
+            run_sql(cur, "move beer draws", """
+                UPDATE registrations
+                SET beer_ok = TRUE,
+                    beer_number = draw_number, beer_won = draw_won,
+                    beer_code = draw_code, beer_at = draw_at,
+                    draw_number = NULL, draw_won = FALSE,
+                    draw_code = NULL, draw_at = NULL
+                WHERE source = 'beer' AND beer_ok IS NOT TRUE
+            """)
+            con.commit()
+
     print("[init_db] Done.")
+
+
+# ── Check what the guest typed ─────────────────────────────────────────
+#    The forms check this too, but anybody can send data straight to the
+#    server without using a form, so the server has the last word.
+#    Keep the email lists equal to the ones in index/media/spin.html.
+_NOT_LATIN  = re.compile(r"[^A-Za-zÀ-ɏ\s\-'’.]")
+_PHONE_RE   = re.compile(r"[0-9]{7,17}")
+_EMAIL_RE   = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+                         r"((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24})")
+_FAKE_TLDS  = {"con", "cmo", "comm", "coom", "ccom", "vom", "xom", "cim", "cpm",
+               "ocm", "copm", "nett", "nte", "ogr", "jpp"}
+_ONE_DOMAIN = {"gmail": "gmail.com", "icloud": "icloud.com", "naver": "naver.com",
+               "qq": "qq.com", "docomo": "docomo.ne.jp", "ezweb": "ezweb.ne.jp"}
+_TYPO_NAMES = {"gmial", "gamil", "gmai", "gmal", "gnail", "gmaill", "gmil", "hotmial",
+               "hotmai", "hotmal", "homail", "yahooo", "yaho", "yhoo", "iclod", "icoud",
+               "outlok", "outloook"}
+_SHORT_TLD  = re.compile(r"(yahoo|hotmail|outlook|live|msn)\.(co|cm|om|ne)")
+
+
+def _text(data, key):
+    value = data.get(key)
+    return value.strip()[:200] if isinstance(value, str) else ""
+
+
+def _latin(value):
+    return _NOT_LATIN.sub("", value).strip()
+
+
+def _digits(value):
+    return re.sub(r"[^0-9]", "", unicodedata.normalize("NFKC", value))
+
+
+def _valid_email(value):
+    m = _EMAIL_RE.fullmatch(value)
+    if not m or len(value) > 190:
+        return False
+    host  = m.group(1)
+    parts = host.split(".")
+    if parts[-1] in _FAKE_TLDS or parts[0] in _TYPO_NAMES:
+        return False
+    if parts[0] in _ONE_DOMAIN:
+        return host == _ONE_DOMAIN[parts[0]]
+    return not _SHORT_TLD.fullmatch(host)
+
+
+# ── Who is the same guest? ─────────────────────────────────────────────
+#    SQL expressions, applied both to the column and to what the guest typed.
+#    Email: ana+1@gmail.com and a.na@gmail.com are ana@gmail.com.
+#    Phone: last 8 digits, so +81 90-1234-5678 equals 09012345678.
+#    Name:  ignores upper/lower case and extra spaces.
+def _email_key(x):
+    user = f"regexp_replace(split_part(lower({x}), '@', 1), '[+].*$', '')"
+    host = f"split_part(lower({x}), '@', 2)"
+    return (f"(CASE WHEN {host} IN ('gmail.com', 'googlemail.com') "
+            f"THEN replace({user}, '.', '') || '@gmail.com' "
+            f"ELSE {user} || '@' || {host} END)")
+
+
+def _phone_key(x):
+    return f"NULLIF(right(regexp_replace({x}, '[^0-9]', '', 'g'), 8), '')"
+
+
+def _name_key(first, last):
+    return f"lower(regexp_replace(trim({first}) || ' ' || trim({last}), '[[:space:]]+', ' ', 'g'))"
 
 
 # ── Auth helper ────────────────────────────────────────────────────────
@@ -237,52 +334,88 @@ def check_admin_auth():
 def register():
     data = request.get_json(silent=True) or {}
 
-    first_name = data.get("firstName", "").strip()
-    last_name  = data.get("lastName", "").strip()
-    email      = data.get("email", "").strip().lower()
-    phone      = data.get("phone", "").strip()
-    country    = data.get("country", "").strip()
-    lang       = data.get("lang", "en").strip()
+    first_name = _latin(_text(data, "firstName"))
+    last_name  = _latin(_text(data, "lastName"))
+    email      = _text(data, "email").lower()
+    phone      = _digits(_text(data, "phone"))
+    country    = _latin(_text(data, "country"))
+    lang       = _text(data, "lang")
+    if not re.fullmatch(r"[a-z]{2}", lang):
+        lang = "en"
 
     # De qué formulario viene el registro. Solo se aceptan valores conocidos:
     # cualquier otra cosa se guarda como 'web' para no ensuciar la columna.
-    source     = (data.get("source") or "web").strip().lower()
-    if source not in ("web", "media"):
+    source     = _text(data, "source").lower()
+    if source not in ("web", "media", "beer"):
         source = "web"
     # Registered from the version with the lucky wheel?
     lucky_draw = data.get("luckyDraw") is True
 
     if not first_name or not last_name or not email:
         return jsonify({"error": "missing_fields"}), 400
+    if not _PHONE_RE.fullmatch(phone):
+        return jsonify({"error": "invalid_field", "field": "phone"}), 400
+    if not _valid_email(email):
+        return jsonify({"error": "invalid_field", "field": "email"}), 400
+
+    beer = source == "beer"
+
+    def taken(field):
+        return jsonify({"error": "guest_already_registered", "field": field}), 409
 
     try:
         with get_db() as con:
-            with con.cursor() as cur:
+            with con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                # One registration at a time: two phones can't slip in together
+                cur.execute("SELECT pg_advisory_xact_lock(7301)")
                 cur.execute(
-                    """SELECT id FROM registrations
-                       WHERE first_name = %s AND last_name = %s AND deleted = FALSE""",
-                    (first_name, last_name)
+                    f"""SELECT * FROM (
+                            SELECT id, first_name, last_name, email, beer_ok,
+                                   {_email_key("email")} = {_email_key("%(email)s")} AS same_email,
+                                   {_name_key("first_name", "last_name")}
+                                       = {_name_key("%(first)s", "%(last)s")}        AS same_name,
+                                   COALESCE({_phone_key("phone")}
+                                       = {_phone_key("%(phone)s")}, FALSE)           AS same_phone
+                            FROM registrations WHERE deleted = FALSE
+                        ) r WHERE same_email OR same_name OR same_phone
+                        ORDER BY id""",
+                    {"email": email, "first": first_name, "last": last_name, "phone": phone}
                 )
-                if cur.fetchone():
-                    return jsonify({"error": "guest_already_registered", "field": "name"}), 409
+                matches = cur.fetchall()
+                # The phone only counts among beer guests: families may share one
+                # number, and that must not stop them from joining on the other forms.
+                phone_beer = next((m for m in matches if m["same_phone"] and m["beer_ok"]), None)
 
-                cur.execute(
-                    "SELECT id FROM registrations WHERE email = %s AND deleted = FALSE",
-                    (email,)
-                )
-                if cur.fetchone():
-                    return jsonify({"error": "guest_already_registered", "field": "email"}), 409
+                if beer:
+                    # Email AND phone match → same guest: back to their own wheel.
+                    # Both are required, so nobody opens another guest's prize.
+                    known = next((m for m in matches if m["same_email"] and m["same_phone"]), None)
+                    if known and known["beer_ok"]:
+                        return jsonify({"success": True, "existing": True,
+                                        "name":  known["first_name"] + " " + known["last_name"],
+                                        "email": known["email"]}), 200
+
+                    # Already registered on another form: the registration is
+                    # personal and unique, and this draw is for new ones only.
+                    if any((m["same_email"] or m["same_name"]) and not m["beer_ok"] for m in matches):
+                        return taken("other_form")
+
+                if any(m["same_email"] for m in matches):
+                    return taken("email")
+                if any(m["same_name"] for m in matches):
+                    return taken("name")
+                if beer and phone_beer:
+                    return taken("phone")
 
                 cur.execute(
                     """INSERT INTO registrations
-                       (first_name, last_name, email, phone, country, lang, source, lucky_draw)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (first_name, last_name, email, phone, country, lang, source, lucky_draw)
+                       (first_name, last_name, email, phone, country, lang, source, lucky_draw, beer_ok)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (first_name, last_name, email, phone, country, lang, source, lucky_draw, beer)
                 )
             con.commit()
     except psycopg2.errors.UniqueViolation as e:
-        field = "email" if "email" in str(e) else "name"
-        return jsonify({"error": "guest_already_registered", "field": field}), 409
+        return taken("email" if "email" in str(e) else "name")
 
     return jsonify({"success": True}), 201
 
@@ -383,14 +516,24 @@ def use_ticket():
 # ── Lucky draw (omikuji) ───────────────────────────────────────────────
 #    One draw per registration. Each source has its own sequence:
 #    web guests → lucky_draw_seq (every LUCKY_DRAW_EVERY-th draw wins),
-#    media guests → lucky_draw_seq_media (every LUCKY_DRAW_EVERY_MEDIA-th). The draw number itself is never
-#    sent to the client, so guests can't time their draw.
+#    media guests → lucky_draw_seq_media (every LUCKY_DRAW_EVERY_MEDIA-th),
+#    beer guests → lucky_draw_seq_beer (every LUCKY_DRAW_EVERY_BEER-th).
+#    The draw number itself is never sent to the client, so guests can't
+#    time their draw.
 _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O/1/I
-_FORTUNES      = 4   # non-winning fortunes shown by wheel.html
+_FORTUNES      = 4   # non-winning fortunes shown by wheel.html and spin-wheel.html
+
+
+# Two kinds of draw, kept in columns with these prefixes:
+# "draw" (wheel.html) and "beer" (spin-wheel.html).
+def _draw_kind(value, row=None):
+    return "beer" if value == "beer" or (row and row["source"] == "beer") else "draw"
 
 
 def _find_registration(cur, email, nombre, lock=False):
-    cols = "id, first_name, last_name, source, lucky_draw, draw_number, draw_won, draw_code"
+    cols = ("id, first_name, last_name, source, lucky_draw, beer_ok, "
+            "draw_number, draw_won, draw_code, draw_used_at, "
+            "beer_number, beer_won, beer_code, beer_used_at")
     tail = " FOR UPDATE" if lock else ""
     if email:
         cur.execute(
@@ -412,14 +555,31 @@ def _find_registration(cur, email, nombre, lock=False):
     return None
 
 
-def _draw_result(row, already_played):
-    won = bool(row["draw_won"])
+def _find_guest(cur, data, lock=False):
+    """Guest for a draw request. The beer wheel needs the email AND the name."""
+    email  = (data.get("email") or "").strip().lower()
+    nombre = (data.get("nombre") or "").strip()
+    row    = _find_registration(cur, email, nombre, lock)
+    if row and data.get("draw") == "beer":
+        norm = lambda v: " ".join(v.lower().split())
+        if not email or norm(nombre) != norm(row["first_name"] + " " + row["last_name"]):
+            return None
+    return row
+
+
+def _epoch_ms(dt):
+    return int(dt.timestamp() * 1000) if dt else None
+
+
+def _draw_result(row, already_played, kind):
+    won = bool(row[kind + "_won"])
     return {
         "played":         True,
         "already_played": already_played,
         "won":            won,
-        "code":           row["draw_code"] if won else None,
-        "fortune":        None if won else (row["draw_number"] * 7) % _FORTUNES,
+        "code":           row[kind + "_code"] if won else None,
+        "used_at":        _epoch_ms(row[kind + "_used_at"]) if won else None,
+        "fortune":        None if won else (row[kind + "_number"] * 7) % _FORTUNES,
         "name":           row["first_name"] + " " + row["last_name"],
     }
 
@@ -427,20 +587,21 @@ def _draw_result(row, already_played):
 # ── GET /lucky-draw/status ─────────────────────────────────────────────
 @app.route("/lucky-draw/status", methods=["GET"])
 def lucky_draw_status():
-    email  = request.args.get("email", "").strip().lower()
-    nombre = request.args.get("nombre", "").strip()
-
     with get_db() as con:
         with con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            row = _find_registration(cur, email, nombre)
+            row = _find_guest(cur, request.args)
 
     if not row:
         return jsonify({"registered": False, "played": False})
-    if row["lucky_draw"] is False:
-        return jsonify({"registered": True, "eligible": False, "played": False})
-    if row["draw_number"] is None:
-        return jsonify({"registered": True, "eligible": True, "played": False})
-    return jsonify({"registered": True, "eligible": True, **_draw_result(row, True)})
+    # wheel.html sends beer-only guests to spin-wheel.html when source is "beer"
+    base = {"registered": True, "source": row["source"] or "web"}
+    kind = _draw_kind(request.args.get("draw"), row)
+    if not (row["beer_ok"] if kind == "beer" else row["lucky_draw"] is not False):
+        return jsonify({**base, "eligible": False, "played": False})
+    base["eligible"] = True
+    if row[kind + "_number"] is None:
+        return jsonify({**base, "played": False})
+    return jsonify({**base, **_draw_result(row, True, kind)})
 
 
 # ── POST /lucky-draw ───────────────────────────────────────────────────
@@ -456,18 +617,21 @@ def lucky_draw():
     with get_db() as con:
         with con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             # FOR UPDATE: two taps at once can't both draw for the same guest
-            row = _find_registration(cur, email, nombre, lock=True)
+            row = _find_guest(cur, data, lock=True)
             if not row:
                 return jsonify({"error": "not_found"}), 404
 
-            # registered on the version without the lucky wheel
-            if row["lucky_draw"] is False:
+            # registered on a version without this wheel
+            kind = _draw_kind(data.get("draw"), row)
+            if not (row["beer_ok"] if kind == "beer" else row["lucky_draw"] is not False):
                 return jsonify({"error": "not_eligible"}), 403
 
-            if row["draw_number"] is not None:
-                return jsonify(_draw_result(row, True)), 200
+            if row[kind + "_number"] is not None:
+                return jsonify(_draw_result(row, True, kind)), 200
 
-            if row["source"] == "media":
+            if kind == "beer":
+                seq, every = "lucky_draw_seq_beer", LUCKY_DRAW_EVERY_BEER
+            elif row["source"] == "media":
                 seq, every = "lucky_draw_seq_media", LUCKY_DRAW_EVERY_MEDIA
             else:
                 seq, every = "lucky_draw_seq", LUCKY_DRAW_EVERY
@@ -477,16 +641,66 @@ def lucky_draw():
             code = ("HNV-" + "".join(secrets.choice(_CODE_ALPHABET) for _ in range(5))) if won else None
 
             cur.execute(
-                """UPDATE registrations
-                   SET draw_number = %s, draw_won = %s, draw_code = %s,
-                       draw_at = CURRENT_TIMESTAMP
-                   WHERE id = %s""",
+                f"""UPDATE registrations
+                    SET {kind}_number = %s, {kind}_won = %s, {kind}_code = %s,
+                        {kind}_at = CURRENT_TIMESTAMP
+                    WHERE id = %s""",
                 (n, won, code, row["id"])
             )
-            row.update(draw_number=n, draw_won=won, draw_code=code)
+            row.update({kind + "_number": n, kind + "_won": won, kind + "_code": code})
         con.commit()
 
-    return jsonify(_draw_result(row, False)), 200
+    return jsonify(_draw_result(row, False, kind)), 200
+
+
+# ── POST /lucky-draw/redeem ────────────────────────────────────────────
+#    Staff double-tap the code on the guest's phone: the prize is handed over.
+#    Works once per code. already_used tells staff not to give a second prize;
+#    it stays false for a minute, so a repeated request after a lost reply
+#    is not taken for a second use.
+@app.route("/lucky-draw/redeem", methods=["POST"])
+def lucky_draw_redeem():
+    data = request.get_json(silent=True) or {}
+    code = (data.get("code") or "").strip().upper()
+    if not code:
+        return jsonify({"error": "missing_fields"}), 400
+
+    with get_db() as con:
+        with con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            row = _find_guest(cur, data, lock=True)
+            if not row:
+                return jsonify({"error": "not_found"}), 404
+            kind = _draw_kind(data.get("draw"), row)
+            if not row[kind + "_won"] or row[kind + "_code"] != code:
+                return jsonify({"error": "not_found"}), 404
+
+            cur.execute(
+                f"""UPDATE registrations
+                    SET {kind}_used_at = COALESCE({kind}_used_at, CURRENT_TIMESTAMP)
+                    WHERE id = %s
+                    RETURNING {kind}_used_at AS used_at,
+                              {kind}_used_at < CURRENT_TIMESTAMP - INTERVAL '1 minute' AS already""",
+                (row["id"],)
+            )
+            done = cur.fetchone()
+        con.commit()
+
+    return jsonify({"used_at": _epoch_ms(done["used_at"]), "already_used": done["already"]}), 200
+
+
+# ── GET /admin/version — changes whenever any registration changes ─────
+#    admin.html asks for this every few seconds and loads the full lists
+#    again only when the answer is different.
+@app.route("/admin/version", methods=["GET"])
+def admin_version():
+    if not check_admin_auth():
+        return jsonify({"error": "unauthorized"}), 401
+
+    with get_db() as con:
+        with con.cursor() as cur:
+            cur.execute("SELECT md5(COALESCE(string_agg(md5(r::text), '' ORDER BY r.id), '')) FROM registrations r")
+            version = cur.fetchone()[0]
+    return jsonify({"version": version})
 
 
 # ── GET /admin/registrations — active records only ─────────────────────
@@ -501,7 +715,9 @@ def admin_registrations():
                 """SELECT first_name, last_name, email, phone,
                           country, lang, source, ticket_used, created_at,
                           (draw_number IS NOT NULL) AS draw_played,
-                          draw_won, draw_code, draw_at
+                          draw_won, draw_code, draw_at, draw_used_at,
+                          (beer_number IS NOT NULL) AS beer_played,
+                          beer_won, beer_code, beer_at, beer_used_at
                    FROM registrations
                    WHERE deleted = FALSE
                    ORDER BY created_at DESC"""
@@ -672,19 +888,20 @@ def admin_analytics():
                 """WITH r AS (
                        SELECT ((created_at AT TIME ZONE 'UTC')
                                 AT TIME ZONE 'Asia/Tokyo')::date AS day,
-                              (source = 'media')        AS is_media,
+                              COALESCE(source, 'web')   AS src,
                               (ticket_used IS TRUE)     AS used,
-                              (draw_number IS NOT NULL) AS spun,
-                              (lucky_draw IS NOT FALSE) AS lucky
+                              (draw_number IS NOT NULL OR beer_number IS NOT NULL) AS spun,
+                              (lucky_draw IS NOT FALSE OR beer_ok IS TRUE)         AS lucky
                        FROM registrations
                        WHERE deleted = FALSE
                    )
                    SELECT day,
                           COUNT(*)                                        AS total,
-                          COUNT(*) FILTER (WHERE is_media IS NOT TRUE)    AS web,
-                          COUNT(*) FILTER (WHERE is_media IS TRUE)        AS media,
-                          COUNT(*) FILTER (WHERE is_media IS NOT TRUE AND used)     AS used,
-                          COUNT(*) FILTER (WHERE is_media IS NOT TRUE AND NOT used) AS pending,
+                          COUNT(*) FILTER (WHERE src NOT IN ('media', 'beer')) AS web,
+                          COUNT(*) FILTER (WHERE src = 'media')           AS media,
+                          COUNT(*) FILTER (WHERE src = 'beer')            AS beer,
+                          COUNT(*) FILTER (WHERE src NOT IN ('media', 'beer') AND used)     AS used,
+                          COUNT(*) FILTER (WHERE src NOT IN ('media', 'beer') AND NOT used) AS pending,
                           COUNT(*) FILTER (WHERE spun)                    AS spun,
                           COUNT(*) FILTER (WHERE lucky)                   AS lucky
                    FROM r
@@ -698,10 +915,18 @@ def admin_analytics():
 
             # Lucky wheel: grouped by the day of the spin (not the registration)
             cur.execute(
-                """SELECT ((draw_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo') AS at_local,
-                          first_name, last_name, source, draw_won, draw_code
-                   FROM registrations
-                   WHERE deleted = FALSE AND draw_number IS NOT NULL
+                """WITH d AS (
+                       SELECT first_name, last_name, source, draw_at, draw_won, draw_code, draw_used_at
+                       FROM registrations WHERE deleted = FALSE AND draw_number IS NOT NULL
+                       UNION ALL
+                       SELECT first_name, last_name, 'beer', beer_at, beer_won, beer_code, beer_used_at
+                       FROM registrations WHERE deleted = FALSE AND beer_number IS NOT NULL
+                   )
+                   SELECT ((draw_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo') AS at_local,
+                          first_name, last_name, source, draw_won, draw_code,
+                          (draw_used_at AT TIME ZONE 'Asia/Tokyo') AS used_local
+                   FROM d
+                   WHERE TRUE
                      AND (%(f)s::date IS NULL OR ((draw_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo')::date >= %(f)s::date)
                      AND (%(t)s::date IS NULL OR ((draw_at AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo')::date <= %(t)s::date)
                    ORDER BY draw_at DESC NULLS LAST""",
@@ -709,7 +934,7 @@ def admin_analytics():
             )
             draws = cur.fetchall()
 
-    keys   = ("total", "web", "media", "used", "pending", "spun", "lucky")
+    keys   = ("total", "web", "media", "beer", "used", "pending", "spun", "lucky")
     totals = {k: 0 for k in keys}
     by_day = {}
     for r in rows:
@@ -719,14 +944,14 @@ def admin_analytics():
         for k in keys:
             totals[k] += entry[k]
 
-    wheel   = {"spins": 0, "spins_web": 0, "spins_media": 0, "wins": 0}
+    wheel   = {"spins": 0, "spins_web": 0, "spins_media": 0, "spins_beer": 0, "wins": 0}
     winners = []
     for d in draws:
         day = d["at_local"].date().isoformat() if d["at_local"] else "Unknown"
         entry = by_day.setdefault(day, {"day": day, **{k: 0 for k in keys}, "spins": 0, "wins": 0})
         entry["spins"] += 1
         wheel["spins"] += 1
-        wheel["spins_media" if d["source"] == "media" else "spins_web"] += 1
+        wheel["spins_" + (d["source"] if d["source"] in ("media", "beer") else "web")] += 1
         if d["draw_won"]:
             entry["wins"] += 1
             wheel["wins"] += 1
@@ -735,6 +960,7 @@ def admin_analytics():
                 "name":   f'{d["first_name"]} {d["last_name"]}',
                 "source": d["source"] or "web",
                 "code":   d["draw_code"] or "",
+                "used":   d["used_local"].strftime("%Y-%m-%d %H:%M") if d["used_local"] else "",
             })
 
     days = sorted(by_day.values(), key=lambda e: (e["day"] != "Unknown", e["day"]))
@@ -792,6 +1018,7 @@ def health():
 _BASE_DIR     = os.path.dirname(os.path.abspath(__file__))
 _PUBLIC_FILES = {"index.html", "ticket.html", "wheel.html", "media.html",
                  "luckydraw.html", "media-luckydraw.html",
+                 "spin.html", "spin-wheel.html",
                  "admin.html", "Steps.png", "ticket-cheers.png"}
 
 @app.route("/", methods=["GET"])
