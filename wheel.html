@@ -49,6 +49,7 @@
       overflow-x: hidden;
       -webkit-tap-highlight-color: transparent;
     }
+    #snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
     #fx {
       position: fixed;
       inset: 0;
@@ -423,6 +424,7 @@
   </script>
 </head>
 <body>
+  <canvas id="snow" aria-hidden="true"></canvas>
   <canvas id="fx"></canvas>
 
   <div class="wrapper">
@@ -522,7 +524,7 @@
         <p class="used-stamp" id="used-stamp" role="status"></p>
         <button type="button" class="prize-code" id="prize-code"></button>
         <p class="prize-live"><span id="prize-name"></span><time id="prize-clock"></time></p>
-        <p class="prize-how" id="t-prize-how">Show this screen to our front desk staff to receive your gift.</p>
+        <p class="prize-how" id="t-prize-how">Show this screen to our staff to receive your gift.</p>
         <div class="staff" id="staff-hint">スタッフ専用：コードを2回タップ<br>Staff only: double-tap the code</div>
         <div class="staff" id="staff-confirm" role="group" aria-labelledby="staff-ask" hidden>
           <strong id="staff-ask">景品をお渡ししますか？<br>Hand over the prize now?</strong>
@@ -553,7 +555,7 @@
         fine: "One spin per registration.",
         prize: "PRIZE", winTitle: "You won a prize!",
         winMsg: "Congratulations — today is your lucky day in Niseko!",
-        prizeHow: "Show this screen to our front desk staff to receive your gift.",
+        prizeHow: "Show this screen to our staff to receive your gift.",
         usedMsg: "Prize received:",
         fortunes: [
           { label: "Gourmet",   title: "Gourmet Luck",    msg: "No prize this time, but Hokkaido's delicious local flavours are waiting for you." },
@@ -575,7 +577,7 @@
         fine: "ご登録お一人様につき1回限り。",
         prize: "当たり", winTitle: "おめでとうございます！当選です！",
         winMsg: "今日はニセコでのラッキーデーです！",
-        prizeHow: "この画面をフロントスタッフにご提示いただき、プレゼントをお受け取りください。",
+        prizeHow: "この画面をスタッフにご提示いただき、プレゼントをお受け取りください。",
         usedMsg: "受け取り済み：",
         fortunes: [
           { label: "グルメ",   title: "グルメ運",   msg: "今回は残念でしたが、北海道ならではの美味しい味覚があなたを待っています。" },
@@ -597,7 +599,7 @@
         fine: "등록 1건당 1회만 참여 가능합니다.",
         prize: "당첨", winTitle: "당첨되었습니다!",
         winMsg: "축하합니다 — 오늘은 니세코에서의 행운의 날입니다!",
-        prizeHow: "이 화면을 프런트 데스크 직원에게 보여주시고 선물을 받으세요.",
+        prizeHow: "이 화면을 직원에게 보여주시고 선물을 받으세요.",
         usedMsg: "수령 완료:",
         fortunes: [
           { label: "미식",      title: "미식 행운",     msg: "이번에는 아쉽지만, 홋카이도의 맛있는 현지 음식이 기다리고 있어요." },
@@ -619,7 +621,7 @@
         fine: "每次注册仅限转动一次。",
         prize: "大奖", winTitle: "恭喜您中奖了！",
         winMsg: "今天是您在二世古的幸运日！",
-        prizeHow: "请向前台工作人员出示此画面以领取礼物。",
+        prizeHow: "请向工作人员出示此画面以领取礼物。",
         usedMsg: "已领取：",
         fortunes: [
           { label: "美食",     title: "美食好运",   msg: "这次未中奖，但北海道的地道美食正在等着您。" },
@@ -1190,6 +1192,64 @@
     })();
 
     init();
+  </script>
+  <script>
+    // ── Falling snow, only in winter (1 December – 31 March, Japan time) ──
+    // Drawn behind the wheel and the text. To preview: &snow=on or &snow=off
+    (() => {
+      const asked  = new URLSearchParams(location.search).get("snow");
+      const month  = new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1;
+      const winter = month === 12 || month <= 3;
+      if (asked ? asked !== "on" : !winter) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      const canvas = document.getElementById("snow"), ctx = canvas.getContext("2d");
+      let w = 0, h = 0;
+      function resize() {
+        const scale = Math.min(window.devicePixelRatio || 1, 2);
+        w = canvas.clientWidth;
+        h = canvas.clientHeight;
+        canvas.width  = w * scale;
+        canvas.height = h * scale;
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      // one soft flake, drawn once and reused at every size
+      const flake = document.createElement("canvas");
+      flake.width = flake.height = 32;
+      const f = flake.getContext("2d"), soft = f.createRadialGradient(16, 16, 0, 16, 16, 16);
+      soft.addColorStop(0, "#fff");
+      soft.addColorStop(0.45, "rgba(255,255,255,.85)");
+      soft.addColorStop(1, "rgba(255,255,255,0)");
+      f.fillStyle = soft;
+      f.fillRect(0, 0, 32, 32);
+
+      // near flakes are bigger, brighter and faster than far ones
+      const count  = Math.min(110, Math.round(w * h / 5000));
+      const flakes = Array.from({ length: count }, () => {
+        const near = Math.random() ** 2;
+        return { x: Math.random(), y: Math.random(), size: 4 + near * 9, speed: 22 + near * 48,
+                 alpha: 0.5 + near * 0.45, sway: 6 + Math.random() * 16, phase: Math.random() * 7 };
+      });
+
+      let last = 0;
+      function draw(now) {
+        const dt = Math.min(now - last, 50) / 1000;   // no jump after the tab was hidden
+        last = now;
+        ctx.clearRect(0, 0, w, h);
+        for (const s of flakes) {
+          s.y += s.speed * dt / h;
+          if (s.y > 1.03) { s.y = -0.03; s.x = Math.random(); }
+          ctx.globalAlpha = s.alpha;
+          ctx.drawImage(flake, s.x * w + Math.sin(now / 1400 + s.phase) * s.sway - s.size / 2,
+                        s.y * h - s.size / 2, s.size, s.size);
+        }
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
   </script>
 </body>
 </html>

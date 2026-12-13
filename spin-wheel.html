@@ -49,6 +49,7 @@
       overflow-x: hidden;
       -webkit-tap-highlight-color: transparent;
     }
+    #snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
     #fx {
       position: fixed;
       inset: 0;
@@ -428,6 +429,7 @@
   </script>
 </head>
 <body>
+  <canvas id="snow" aria-hidden="true"></canvas>
   <canvas id="fx"></canvas>
 
   <div class="wrapper">
@@ -1193,6 +1195,64 @@
     })();
 
     init();
+  </script>
+  <script>
+    // ── Falling snow, only in winter (1 December – 31 March, Japan time) ──
+    // Drawn behind the wheel and the text. To preview: &snow=on or &snow=off
+    (() => {
+      const asked  = new URLSearchParams(location.search).get("snow");
+      const month  = new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1;
+      const winter = month === 12 || month <= 3;
+      if (asked ? asked !== "on" : !winter) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      const canvas = document.getElementById("snow"), ctx = canvas.getContext("2d");
+      let w = 0, h = 0;
+      function resize() {
+        const scale = Math.min(window.devicePixelRatio || 1, 2);
+        w = canvas.clientWidth;
+        h = canvas.clientHeight;
+        canvas.width  = w * scale;
+        canvas.height = h * scale;
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      // one soft flake, drawn once and reused at every size
+      const flake = document.createElement("canvas");
+      flake.width = flake.height = 32;
+      const f = flake.getContext("2d"), soft = f.createRadialGradient(16, 16, 0, 16, 16, 16);
+      soft.addColorStop(0, "#fff");
+      soft.addColorStop(0.45, "rgba(255,255,255,.85)");
+      soft.addColorStop(1, "rgba(255,255,255,0)");
+      f.fillStyle = soft;
+      f.fillRect(0, 0, 32, 32);
+
+      // near flakes are bigger, brighter and faster than far ones
+      const count  = Math.min(110, Math.round(w * h / 5000));
+      const flakes = Array.from({ length: count }, () => {
+        const near = Math.random() ** 2;
+        return { x: Math.random(), y: Math.random(), size: 4 + near * 9, speed: 22 + near * 48,
+                 alpha: 0.5 + near * 0.45, sway: 6 + Math.random() * 16, phase: Math.random() * 7 };
+      });
+
+      let last = 0;
+      function draw(now) {
+        const dt = Math.min(now - last, 50) / 1000;   // no jump after the tab was hidden
+        last = now;
+        ctx.clearRect(0, 0, w, h);
+        for (const s of flakes) {
+          s.y += s.speed * dt / h;
+          if (s.y > 1.03) { s.y = -0.03; s.x = Math.random(); }
+          ctx.globalAlpha = s.alpha;
+          ctx.drawImage(flake, s.x * w + Math.sin(now / 1400 + s.phase) * s.sway - s.size / 2,
+                        s.y * h - s.size / 2, s.size, s.size);
+        }
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
   </script>
 </body>
 </html>
